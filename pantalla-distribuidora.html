@@ -1,0 +1,943 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>FarmaHouse | Promociones</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+<style>
+*{
+  margin:0;
+  padding:0;
+  box-sizing:border-box;
+  font-family:'Poppins',sans-serif;
+  text-shadow: 1px 1px 2px rgba(0,0,0,0.8), -1px -1px 2px rgba(0,0,0,0.8), 1px -1px 2px rgba(0,0,0,0.8), -1px 1px 2px rgba(0,0,0,0.8);
+}
+
+body{
+  overflow:hidden;
+  background-color:#06202b;
+  background-image:linear-gradient(rgba(0,0,0,.45), rgba(0,0,0,.45));
+  background-size:cover;
+  background-position:center;
+  background-repeat:no-repeat;
+  background-attachment:fixed;
+  color:white;
+}
+
+body::before{
+  content:"";
+  position:fixed;
+  inset:0;
+  background:
+  radial-gradient(circle at top left, rgba(0,255,200,.12), transparent 25%),
+  radial-gradient(circle at bottom right, rgba(0,140,255,.18), transparent 25%);
+  z-index:-1;
+}
+
+.contenedor{
+  width:100%;
+  height:100vh;
+  padding:15px 20px 45px 20px;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  position:relative;
+}
+
+body.sin-cinta .contenedor{ padding-bottom:15px; }
+
+.header-bar{
+  width:100%;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  padding:0 40px;
+  z-index:5;
+  margin-bottom:10px;
+  min-height:60px;
+}
+
+.logo{
+  width:200px;
+  filter:
+  drop-shadow(0 0 20px rgba(255,255,255,.35))
+  drop-shadow(0 0 40px rgba(0,255,200,.25));
+  animation:flotar 4s ease-in-out infinite;
+  text-shadow: none !important;
+}
+
+.logo-right{ animation-delay:1s; }
+.logo.vacio{ visibility:hidden; }
+
+@keyframes flotar{
+  50%{ transform:translateY(-8px); }
+}
+
+.reloj-box{
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  padding: 8px 30px;
+  border-radius: 20px;
+  text-align: center;
+  backdrop-filter: blur(15px);
+  -webkit-backdrop-filter: blur(15px);
+  box-shadow: 0 0 25px rgba(0,0,0,0.4), inset 0 0 15px rgba(255,255,255,0.05);
+}
+
+.reloj-hora{
+  font-size: 38px;
+  font-weight: 800;
+  color: #00ffc8;
+  line-height: 1;
+  letter-spacing: 1px;
+  filter: drop-shadow(0 0 10px rgba(0, 255, 200, 0.5));
+}
+
+.reloj-fecha{
+  font-size: 16px;
+  font-weight: 600;
+  color: #d8f4ff;
+  text-transform: capitalize;
+  margin-top: 2px;
+}
+
+.titulo{
+  z-index:5;
+  font-size:46px;
+  font-weight:800;
+  text-align:center;
+  line-height:1.1;
+  margin-bottom:12px;
+  text-transform:uppercase;
+  background:linear-gradient(to right,#ffffff,#6fffd2);
+  -webkit-background-clip:text;
+  -webkit-text-fill-color:transparent;
+  text-shadow:none;
+  filter: drop-shadow(0 0 20px rgba(255,255,255,.2)) drop-shadow(0 2px 3px rgba(0,0,0,.6));
+}
+
+.titulo span{ -webkit-text-fill-color:#00d9ff; }
+
+.slider{
+  width:95%;
+  height:64vh;
+  border-radius:35px;
+  position:relative;
+  overflow:hidden;
+  z-index:2;
+  background:rgba(255,255,255,.08);
+  backdrop-filter:blur(20px);
+  -webkit-backdrop-filter:blur(20px);
+  border:1px solid rgba(255,255,255,.18);
+  box-shadow:
+  0 10px 50px rgba(0,0,0,.45),
+  inset 0 0 30px rgba(255,255,255,.05),
+  0 0 35px rgba(0,255,200,.08);
+}
+
+.mensaje{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  height:100%;
+  color:#d8f4ff;
+  font-size:24px;
+  font-weight:300;
+  text-align:center;
+  padding:30px;
+  text-shadow:none;
+}
+
+.slide{
+  position:absolute;
+  width:100%;
+  height:100%;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:45px;
+  opacity:0;
+  transform:scale(1.05);
+  transition:1s ease;
+}
+
+.slide.active{
+  opacity:1;
+  transform:scale(1);
+}
+
+.producto-img{
+  width:48%;
+  height:95%;
+  object-fit:contain;
+  filter:
+  drop-shadow(0 20px 35px rgba(0,0,0,.45))
+  drop-shadow(0 0 25px rgba(255,255,255,.15));
+  animation:productoFloat 4s ease-in-out infinite;
+  text-shadow: none !important;
+}
+
+@keyframes productoFloat{
+  50%{ transform:translateY(-10px); }
+}
+
+.info{ width:46%; }
+
+.tag{
+  display:inline-block;
+  background:linear-gradient(90deg,#00ffc8,#00b7ff);
+  color:#00293d;
+  font-weight:700;
+  padding:10px 22px;
+  border-radius:50px;
+  margin-bottom:18px;
+  font-size:18px;
+  box-shadow:0 0 20px rgba(0,255,200,.35);
+  text-shadow: none;
+}
+
+.info h2{
+  font-size:52px;
+  line-height:1.05;
+  margin-bottom:18px;
+  font-weight:800;
+}
+
+.descripcion{
+  font-size:24px;
+  color:#d8f4ff;
+  margin-bottom:16px;
+  line-height:1.4;
+}
+
+.antes{
+  font-size:28px;
+  color:#ffd2d2;
+  margin-bottom:-6px;
+}
+
+.antes s{ text-decoration-thickness:3px; text-decoration-color:#ff2d55; }
+
+.precio{
+  font-size:78px;
+  font-weight:800;
+  color:#6fffd2;
+  margin-bottom:18px;
+  filter: drop-shadow(0 0 25px rgba(111, 255, 210, 0.4));
+}
+
+.precio span{ font-size:35px; }
+
+.oferta{
+  display:inline-block;
+  padding:14px 32px;
+  border-radius:18px;
+  font-size:26px;
+  font-weight:700;
+  background:linear-gradient(90deg,#ff2d55,#ff6b00);
+  color:white;
+  box-shadow:
+  0 0 25px rgba(255,80,80,.45),
+  0 10px 25px rgba(0,0,0,.25);
+  animation:pulse 1.5s infinite;
+}
+
+.vigencia{
+  margin-top:14px;
+  font-size:17px;
+  color:#d8f4ff;
+}
+
+@keyframes pulse{
+  50%{ transform:scale(1.06); }
+}
+
+.qr-box{
+  position:absolute;
+  bottom:50px;
+  right:25px;
+  z-index:20;
+  background:rgba(255,255,255,.08);
+  border:1px solid rgba(255,255,255,.15);
+  padding:18px;
+  border-radius:25px;
+  text-align:center;
+  backdrop-filter:blur(18px);
+  -webkit-backdrop-filter:blur(18px);
+  box-shadow:
+  0 0 40px rgba(0,0,0,.5),
+  inset 0 0 25px rgba(255,255,255,.05);
+}
+
+.qr-dibujo{
+  width:180px;
+  height:180px;
+  margin:0 auto;
+  background:white;
+  padding:6px;
+  border-radius:18px;
+  overflow:hidden;
+}
+
+.qr-dibujo svg{
+  width:100%;
+  height:100%;
+  display:block;
+}
+
+.qr-box p{
+  margin-top:10px;
+  font-size:17px;
+  font-weight: 600;
+}
+
+.descuento-lunes {
+  position: absolute;
+  bottom: 50px;
+  left: 40px;
+  z-index: 5;
+  background: rgba(0, 0, 0, 0.5);
+  padding: 14px 22px;
+  border-radius: 15px;
+  border: 2px solid #00d9ff;
+  backdrop-filter: blur(5px);
+  max-width: 400px;
+  box-shadow: 0 0 20px rgba(0, 217, 255, 0.3);
+  animation: pulseLight 2s infinite;
+}
+
+.descuento-lunes p {
+  font-size: 19px;
+  line-height: 1.4;
+  color: #ffffff;
+  font-weight: 400;
+}
+
+.descuento-lunes strong {
+  color: #6fffd2;
+  font-weight: 800;
+  font-size: 23px;
+}
+
+body.sin-cinta .qr-box, body.sin-cinta .descuento-lunes{ bottom:20px; }
+
+@keyframes pulseLight {
+  0%, 100% { box-shadow: 0 0 20px rgba(0, 217, 255, 0.3); }
+  50% { box-shadow: 0 0 30px rgba(0, 217, 255, 0.6); }
+}
+
+.ticker-container {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 40px;
+  background: rgba(0, 20, 30, 0.85);
+  border-top: 1px solid rgba(0, 255, 200, 0.4);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  z-index: 100;
+  box-shadow: 0 -5px 20px rgba(0, 0, 0, 0.6);
+}
+
+.ticker-badge {
+  background: linear-gradient(90deg, #00ffc8, #00b7ff);
+  color: #00293d;
+  font-weight: 800;
+  font-size: 15px;
+  padding: 0 20px;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  letter-spacing: 1px;
+  white-space: nowrap;
+  z-index: 2;
+  box-shadow: 5px 0 15px rgba(0, 0, 0, 0.5);
+  text-shadow: none !important;
+}
+
+.ticker-wrapper {
+  width: 100%;
+  overflow: hidden;
+  display: flex;
+}
+
+.ticker-track {
+  display: flex;
+  white-space: nowrap;
+  animation: tickerMove 35s linear infinite;
+  will-change: transform;
+}
+
+.ticker-item {
+  font-size: 18px;
+  font-weight: 600;
+  color: #e0faff;
+  padding: 0 30px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+@keyframes tickerMove {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+
+.oculto{ display:none !important; }
+
+@media(max-width:950px){
+  .header-bar{ padding:0 10px; flex-wrap: wrap; justify-content: center; gap: 10px;}
+  .logo{ width:100px; }
+  .reloj-box{ padding: 5px 15px; }
+  .reloj-hora{ font-size: 24px; }
+  .reloj-fecha{ font-size: 12px; }
+  .titulo{ font-size:28px; }
+  .slide{ flex-direction:column; justify-content:center; text-align:center; padding:20px; }
+  .producto-img{ width:80%; height:40%; margin-bottom:15px; }
+  .info{ width:100%; }
+  .info h2{ font-size:32px; }
+  .precio{ font-size:50px; }
+  .antes{ font-size:20px; }
+  .descripcion{ font-size:18px; }
+  .oferta{ font-size:20px; }
+  .qr-box{ bottom:45px; right:10px; padding: 10px;}
+  .qr-dibujo{ width:110px; height:110px; }
+  .qr-box p { font-size: 13px; margin-top: 5px;}
+  .descuento-lunes {
+    bottom: 180px;
+    left: 10px;
+    right: 10px;
+    max-width: none;
+    text-align: center;
+    padding: 10px;
+  }
+  .descuento-lunes p { font-size: 15px; }
+  .descuento-lunes strong { font-size: 17px; }
+  .ticker-badge { font-size: 12px; padding: 0 10px; }
+  .ticker-item { font-size: 14px; padding: 0 15px; }
+}
+</style>
+</head>
+
+<body>
+
+<div class="contenedor">
+
+  <div class="header-bar">
+    <img id="logoIzquierdo" class="logo logo-left vacio" alt="">
+    <div class="reloj-box">
+      <div class="reloj-hora" id="relojHora">00:00:00</div>
+      <div class="reloj-fecha" id="relojFecha"></div>
+    </div>
+    <img id="logoDerecho" class="logo logo-right vacio" alt="">
+  </div>
+
+  <h1 class="titulo" id="titulo"></h1>
+
+  <div class="slider" id="contenedorSlides">
+    <div class="mensaje">Cargando promociones...</div>
+  </div>
+
+  <div class="qr-box oculto" id="qrCaja">
+    <div class="qr-dibujo" id="qrDibujo"></div>
+    <p id="qrTexto"></p>
+  </div>
+
+  <div class="descuento-lunes oculto" id="aviso">
+    <p id="avisoTexto"></p>
+  </div>
+
+</div>
+
+<div class="ticker-container oculto" id="cinta">
+  <div class="ticker-badge" id="cintaTitulo"></div>
+  <div class="ticker-wrapper">
+    <div class="ticker-track" id="cintaPista"></div>
+  </div>
+</div>
+
+<script>
+const SUPABASE_URL = "https://mcqgvzaoaaqujledrxop.supabase.co";
+const SUPABASE_LLAVE = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1jcWd2emFvYWFxdWpsZWRyeG9wIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI0NDExODEsImV4cCI6MjEwODAxNzE4MX0.tHe7728Jb7xWXFEPcFAlnW1vdIZ7oF4AXUj9TTEjBBg";
+const TIPO = "FARMAHOUSE";
+const IMAGEN_VACIA = "https://i.imgur.com/vMCq1eK.png";
+const MINUTOS_PROMOCIONES = 3;
+const MINUTOS_INVENTARIO = 30;
+const GUARDADO = "pantalla_" + TIPO;
+const GUARDADO_INVENTARIO = "pantalla_inventario_" + TIPO;
+const SIN_PROMOCIONES = "Pronto tendremos nuevas promociones para tu farmacia";
+
+let config = null;
+let anuncios = [];
+let articulos = [];
+let firmaInventario = null;
+let secuencia = [];
+let posicion = -1;
+let temporizador = null;
+let segundosActuales = 0;
+let firmaPromociones = "";
+
+function actualizarReloj() {
+  const hora = document.getElementById("relojHora");
+  if (!hora) return;
+  const ahora = new Date();
+  hora.textContent = ahora.toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true });
+  document.getElementById("relojFecha").textContent = ahora.toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long" });
+}
+
+function esc(t) {
+  return String(t == null ? "" : t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+
+function resaltar(t) {
+  return esc(t).replace(/\*(.+?)\*/g, "<strong>$1</strong>");
+}
+
+function dinero(n) {
+  return Number(n || 0).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function vigencia(hasta) {
+  if (!hasta) return "";
+  const d = new Date(hasta + "T12:00:00");
+  return "Válido hasta el " + d.toLocaleDateString("es-MX", { day: "numeric", month: "long" });
+}
+
+function imagenEn(id, url, claseVacia) {
+  const img = document.getElementById(id);
+  if (!img) return;
+  if (url) {
+    img.src = url;
+    img.classList.remove(claseVacia);
+  } else {
+    img.removeAttribute("src");
+    img.classList.add(claseVacia);
+  }
+}
+
+function aplicarConfig(c) {
+  document.body.style.backgroundImage = "linear-gradient(rgba(0,0,0,.45), rgba(0,0,0,.45))" + (c.fondo ? ", url(\"" + String(c.fondo).replace(/"/g, "") + "\")" : "");
+  imagenEn("logoIzquierdo", c.logo, "vacio");
+  imagenEn("logoDerecho", c.logo_derecho, "vacio");
+  imagenEn("logo", c.logo, "oculto");
+  document.getElementById("titulo").innerHTML = esc(c.titulo) + (c.titulo_resaltado ? " <span>" + esc(c.titulo_resaltado) + "</span>" : "") + (c.titulo_final ? "<br>" + esc(c.titulo_final) : "");
+  const aviso = document.getElementById("aviso");
+  aviso.classList.toggle("oculto", !c.aviso);
+  (document.getElementById("avisoTexto") || aviso).innerHTML = resaltar(c.aviso);
+  const qr = document.getElementById("qrCaja");
+  const sitio = String(c.qr_url || "").trim();
+  qr.classList.toggle("oculto", !sitio);
+  const dibujo = document.getElementById("qrDibujo");
+  if (sitio && dibujo.dataset.sitio !== sitio) {
+    dibujo.innerHTML = qrSvg(sitio);
+    dibujo.dataset.sitio = sitio;
+  }
+  document.getElementById("qrTexto").textContent = c.qr_texto || "";
+  const consejos = Array.isArray(c.consejos) ? c.consejos.filter(x => x && String(x).trim()) : [];
+  document.getElementById("cinta").classList.toggle("oculto", consejos.length === 0);
+  document.body.classList.toggle("sin-cinta", consejos.length === 0);
+  document.body.classList.toggle("con-cinta", consejos.length > 0);
+  document.getElementById("cintaTitulo").textContent = c.cinta_titulo || "";
+  const items = consejos.map(x => "<div class=\"ticker-item\">" + esc(x) + "</div>").join("");
+  const pista = document.getElementById("cintaPista");
+  pista.innerHTML = items + items;
+  pista.style.animationDuration = Math.max(20, Math.round(consejos.join(" ").length / 12)) + "s";
+}
+
+function htmlPromocion(p) {
+  const antes = p.precio_antes ? "<div class=\"antes\">Antes <s>$" + dinero(p.precio_antes) + "</s></div>" : "";
+  const fin = vigencia(p.hasta);
+  return "<img src=\"" + esc(p.imagen || IMAGEN_VACIA) + "\" class=\"producto-img\" onerror=\"this.onerror=null;this.src='" + IMAGEN_VACIA + "'\">"
+    + "<div class=\"info\">"
+    + "<div class=\"tag\">" + esc(p.etiqueta || "⭐ PROMOCIÓN") + "</div>"
+    + "<h2>" + esc(p.titulo) + "</h2>"
+    + (p.descripcion ? "<div class=\"descripcion\">" + esc(p.descripcion) + "</div>" : "")
+    + antes
+    + "<div class=\"precio\"><span>" + esc(p.prefijo || "Solo") + "</span> $" + dinero(p.precio) + "</div>"
+    + "<div class=\"oferta\">" + esc(p.oferta || "OFERTA") + "</div>"
+    + (fin ? "<div class=\"vigencia\">" + esc(fin) + "</div>" : "")
+    + "</div>";
+}
+
+function htmlArticulo(a) {
+  return "<img src=\"" + esc(a[3] || IMAGEN_VACIA) + "\" class=\"producto-img\" onerror=\"this.onerror=null;this.src='" + IMAGEN_VACIA + "'\">"
+    + "<div class=\"info\">"
+    + "<h2>" + esc(a[0]) + "</h2>"
+    + (a[1] ? "<div class=\"descripcion\">" + esc(a[1]) + "</div>" : "")
+    + "<div class=\"precio\"><span>Precio</span> $" + dinero(a[2]) + "</div>"
+    + "</div>";
+}
+
+function crearQr(texto) {
+  const ECC = [-1, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26, 26, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28];
+  const BLOQUES = [-1, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16, 17, 17, 18, 20, 21, 23, 25, 26, 28, 29, 31, 33, 35, 37, 38, 40, 43, 45, 47, 49];
+  const datos = Array.from(new TextEncoder().encode(texto));
+  const modulosCrudos = v => {
+    let r = (16 * v + 128) * v + 64;
+    if (v >= 2) {
+      const n = Math.floor(v / 7) + 2;
+      r -= (25 * n - 10) * n - 55;
+      if (v >= 7) r -= 36;
+    }
+    return r;
+  };
+  const palabrasDatos = v => Math.floor(modulosCrudos(v) / 8) - ECC[v] * BLOQUES[v];
+  let version = 1;
+  for (; version <= 40; version++) {
+    if (4 + (version < 10 ? 8 : 16) + datos.length * 8 <= palabrasDatos(version) * 8) break;
+  }
+  if (version > 40) return null;
+  const bits = [];
+  const poner = (valor, largo) => { for (let i = largo - 1; i >= 0; i--) bits.push((valor >>> i) & 1); };
+  poner(4, 4);
+  poner(datos.length, version < 10 ? 8 : 16);
+  datos.forEach(b => poner(b, 8));
+  const capacidad = palabrasDatos(version) * 8;
+  poner(0, Math.min(4, capacidad - bits.length));
+  poner(0, (8 - bits.length % 8) % 8);
+  for (let relleno = 0xEC; bits.length < capacidad; relleno ^= 0xEC ^ 0x11) poner(relleno, 8);
+  const palabras = [];
+  for (let i = 0; i < bits.length; i += 8) {
+    let b = 0;
+    for (let j = 0; j < 8; j++) b = (b << 1) | bits[i + j];
+    palabras.push(b);
+  }
+  const mult = (x, y) => {
+    let z = 0;
+    for (let i = 7; i >= 0; i--) {
+      z = (z << 1) ^ ((z >>> 7) * 0x11D);
+      z ^= ((y >>> i) & 1) * x;
+    }
+    return z & 0xFF;
+  };
+  const grado = ECC[version];
+  const divisor = new Array(grado).fill(0);
+  divisor[grado - 1] = 1;
+  let raiz = 1;
+  for (let i = 0; i < grado; i++) {
+    for (let j = 0; j < grado; j++) {
+      divisor[j] = mult(divisor[j], raiz);
+      if (j + 1 < grado) divisor[j] ^= divisor[j + 1];
+    }
+    raiz = mult(raiz, 0x02);
+  }
+  const residuo = d => {
+    const r = new Array(grado).fill(0);
+    d.forEach(b => {
+      const f = b ^ r.shift();
+      r.push(0);
+      for (let i = 0; i < grado; i++) r[i] ^= mult(divisor[i], f);
+    });
+    return r;
+  };
+  const nBloques = BLOQUES[version];
+  const crudas = Math.floor(modulosCrudos(version) / 8);
+  const cortos = nBloques - crudas % nBloques;
+  const largoCorto = Math.floor(crudas / nBloques);
+  const bloques = [];
+  for (let i = 0, k = 0; i < nBloques; i++) {
+    const parte = palabras.slice(k, k + largoCorto - grado + (i < cortos ? 0 : 1));
+    k += parte.length;
+    const ecc = residuo(parte);
+    if (i < cortos) parte.push(0);
+    bloques.push(parte.concat(ecc));
+  }
+  const final = [];
+  for (let i = 0; i < bloques[0].length; i++) {
+    bloques.forEach((b, j) => {
+      if (i !== largoCorto - grado || j >= cortos) final.push(b[i]);
+    });
+  }
+  const tam = version * 4 + 17;
+  const m = [], fijo = [];
+  for (let y = 0; y < tam; y++) {
+    m.push(new Array(tam).fill(false));
+    fijo.push(new Array(tam).fill(false));
+  }
+  const fijar = (x, y, oscuro) => { m[y][x] = oscuro; fijo[y][x] = true; };
+  for (let i = 0; i < tam; i++) {
+    fijar(6, i, i % 2 === 0);
+    fijar(i, 6, i % 2 === 0);
+  }
+  const buscador = (cx, cy) => {
+    for (let dy = -4; dy <= 4; dy++) {
+      for (let dx = -4; dx <= 4; dx++) {
+        const d = Math.max(Math.abs(dx), Math.abs(dy)), x = cx + dx, y = cy + dy;
+        if (x >= 0 && x < tam && y >= 0 && y < tam) fijar(x, y, d !== 2 && d !== 4);
+      }
+    }
+  };
+  buscador(3, 3);
+  buscador(tam - 4, 3);
+  buscador(3, tam - 4);
+  if (version > 1) {
+    const n = Math.floor(version / 7) + 2;
+    const paso = version === 32 ? 26 : Math.ceil((version * 4 + 4) / (n * 2 - 2)) * 2;
+    const pos = [6];
+    for (let p = tam - 7; pos.length < n; p -= paso) pos.splice(1, 0, p);
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < n; j++) {
+        if ((i === 0 && j === 0) || (i === 0 && j === n - 1) || (i === n - 1 && j === 0)) continue;
+        for (let dy = -2; dy <= 2; dy++) {
+          for (let dx = -2; dx <= 2; dx++) fijar(pos[i] + dx, pos[j] + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+        }
+      }
+    }
+  }
+  const formato = mascara => {
+    const dato = mascara;
+    let r = dato;
+    for (let i = 0; i < 10; i++) r = (r << 1) ^ ((r >>> 9) * 0x537);
+    const b = ((dato << 10) | r) ^ 0x5412;
+    const bit = i => ((b >>> i) & 1) !== 0;
+    for (let i = 0; i <= 5; i++) fijar(8, i, bit(i));
+    fijar(8, 7, bit(6));
+    fijar(8, 8, bit(7));
+    fijar(7, 8, bit(8));
+    for (let i = 9; i < 15; i++) fijar(14 - i, 8, bit(i));
+    for (let i = 0; i < 8; i++) fijar(tam - 1 - i, 8, bit(i));
+    for (let i = 8; i < 15; i++) fijar(8, tam - 15 + i, bit(i));
+    fijar(8, tam - 8, true);
+  };
+  formato(0);
+  if (version >= 7) {
+    let r = version;
+    for (let i = 0; i < 12; i++) r = (r << 1) ^ ((r >>> 11) * 0x1F25);
+    const b = (version << 12) | r;
+    for (let i = 0; i < 18; i++) {
+      const bit = ((b >>> i) & 1) !== 0, a = tam - 11 + i % 3, c = Math.floor(i / 3);
+      fijar(a, c, bit);
+      fijar(c, a, bit);
+    }
+  }
+  let k = 0;
+  for (let derecha = tam - 1; derecha >= 1; derecha -= 2) {
+    if (derecha === 6) derecha = 5;
+    for (let v = 0; v < tam; v++) {
+      for (let j = 0; j < 2; j++) {
+        const x = derecha - j, arriba = ((derecha + 1) & 2) === 0, y = arriba ? tam - 1 - v : v;
+        if (!fijo[y][x] && k < final.length * 8) {
+          m[y][x] = ((final[k >>> 3] >>> (7 - (k & 7))) & 1) !== 0;
+          k++;
+        }
+      }
+    }
+  }
+  const condicion = (mascara, x, y) => [
+    (x + y) % 2, y % 2, x % 3, (x + y) % 3, (Math.floor(x / 3) + Math.floor(y / 2)) % 2,
+    x * y % 2 + x * y % 3, (x * y % 2 + x * y % 3) % 2, ((x + y) % 2 + x * y % 3) % 2][mascara] === 0;
+  const aplicar = mascara => {
+    for (let y = 0; y < tam; y++) for (let x = 0; x < tam; x++) if (!fijo[y][x] && condicion(mascara, x, y)) m[y][x] = !m[y][x];
+  };
+  const castigo = () => {
+    let p = 0, oscuros = 0;
+    for (let a = 0; a < 2; a++) {
+      for (let i = 0; i < tam; i++) {
+        let corrida = 1;
+        for (let j = 1; j <= tam; j++) {
+          const actual = j < tam ? (a ? m[j][i] : m[i][j]) : null, antes = a ? m[j - 1][i] : m[i][j - 1];
+          if (actual === antes) corrida++;
+          else {
+            if (corrida >= 5) p += corrida - 2;
+            corrida = 1;
+          }
+        }
+      }
+    }
+    for (let y = 0; y < tam; y++) {
+      for (let x = 0; x < tam; x++) {
+        if (m[y][x]) oscuros++;
+        if (x < tam - 1 && y < tam - 1 && m[y][x] === m[y][x + 1] && m[y][x] === m[y + 1][x] && m[y][x] === m[y + 1][x + 1]) p += 3;
+      }
+    }
+    return p + Math.floor(Math.abs(oscuros * 20 - tam * tam * 10) / (tam * tam)) * 10;
+  };
+  let mejor = 0, menor = Infinity;
+  for (let mascara = 0; mascara < 8; mascara++) {
+    aplicar(mascara);
+    formato(mascara);
+    const c = castigo();
+    if (c < menor) { menor = c; mejor = mascara; }
+    aplicar(mascara);
+  }
+  aplicar(mejor);
+  formato(mejor);
+  return m;
+}
+
+function qrSvg(texto) {
+  const m = crearQr(texto);
+  if (!m) return "";
+  const tam = m.length, borde = 4, total = tam + borde * 2;
+  let ruta = "";
+  for (let y = 0; y < tam; y++) for (let x = 0; x < tam; x++) if (m[y][x]) ruta += "M" + (x + borde) + "," + (y + borde) + "h1v1h-1z";
+  return "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 " + total + " " + total + "\" shape-rendering=\"crispEdges\"><rect width=\"100%\" height=\"100%\" fill=\"#fff\"/><path d=\"" + ruta + "\" fill=\"#000\"/></svg>";
+}
+
+function revolver(lista) {
+  const r = lista.slice();
+  for (let i = r.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [r[i], r[j]] = [r[j], r[i]];
+  }
+  return r;
+}
+
+function armarSecuencia() {
+  const usarInventario = !config || config.mostrar_inventario !== false;
+  const arts = usarInventario ? revolver(articulos) : [];
+  const cada = Math.max(1, Number(config && config.cada_cuantos) || 3);
+  if (arts.length === 0) {
+    secuencia = anuncios.map(p => ({ promo: p }));
+  } else if (anuncios.length === 0) {
+    secuencia = arts.map(a => ({ art: a }));
+  } else {
+    secuencia = [];
+    let k = 0;
+    anuncios.forEach(p => secuencia.push({ promo: p }));
+    arts.forEach((a, i) => {
+      secuencia.push({ art: a });
+      if ((i + 1) % cada === 0) secuencia.push({ promo: anuncios[k++ % anuncios.length] });
+    });
+  }
+  if (posicion >= secuencia.length) posicion = -1;
+}
+
+function precargar(item) {
+  const url = item && (item.promo ? item.promo.imagen : item.art[3]);
+  if (url) {
+    const i = new Image();
+    i.src = url;
+  }
+}
+
+function siguiente() {
+  const caja = document.getElementById("contenedorSlides");
+  if (secuencia.length === 0) {
+    if (!caja.querySelector(".mensaje")) caja.innerHTML = "<div class=\"mensaje\">" + esc(SIN_PROMOCIONES) + "</div>";
+    return;
+  }
+  posicion = (posicion + 1) % secuencia.length;
+  if (posicion === 0 && secuencia.length > 1 && articulos.length > 0) {
+    armarSecuencia();
+    posicion = 0;
+  }
+  const item = secuencia[posicion];
+  const nuevo = document.createElement("div");
+  nuevo.className = "slide";
+  nuevo.innerHTML = item.promo ? htmlPromocion(item.promo) : htmlArticulo(item.art);
+  const viejos = caja.querySelectorAll(".slide, .mensaje");
+  caja.appendChild(nuevo);
+  void nuevo.offsetWidth;
+  nuevo.classList.add("active");
+  viejos.forEach(v => {
+    v.classList.remove("active");
+    setTimeout(() => v.remove(), 1100);
+  });
+  precargar(secuencia[(posicion + 1) % secuencia.length]);
+}
+
+function reiniciarTemporizador() {
+  const s = Math.max(3, Number(config && config.segundos) || 5);
+  if (s === segundosActuales && temporizador) return;
+  segundosActuales = s;
+  clearInterval(temporizador);
+  temporizador = setInterval(siguiente, s * 1000);
+}
+
+function leer(clave) {
+  try {
+    const t = localStorage.getItem(clave);
+    return t ? JSON.parse(t) : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function guardar(clave, datos) {
+  try {
+    localStorage.setItem(clave, JSON.stringify(datos));
+  } catch (e) {
+  }
+}
+
+function usarPromociones(datos) {
+  const firma = JSON.stringify([datos.config, datos.anuncios]);
+  if (firma === firmaPromociones) return;
+  firmaPromociones = firma;
+  config = datos.config || {};
+  anuncios = Array.isArray(datos.anuncios) ? datos.anuncios : [];
+  aplicarConfig(config);
+  armarSecuencia();
+  reiniciarTemporizador();
+  if (posicion < 0) siguiente();
+}
+
+function usarInventario(datos) {
+  if (!datos || !Array.isArray(datos.articulos)) return;
+  firmaInventario = datos.firma || null;
+  articulos = datos.articulos;
+  armarSecuencia();
+  if (posicion < 0 && config) siguiente();
+}
+
+async function pedir(funcion, cuerpo) {
+  const r = await fetch(SUPABASE_URL + "/rest/v1/rpc/" + funcion, {
+    method: "POST",
+    headers: { "apikey": SUPABASE_LLAVE, "Authorization": "Bearer " + SUPABASE_LLAVE, "Content-Type": "application/json" },
+    body: JSON.stringify(cuerpo),
+    cache: "no-store"
+  });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
+}
+
+async function cargarPromociones() {
+  try {
+    const datos = await pedir("pantalla_anuncios", { p_tipo: TIPO });
+    guardar(GUARDADO, datos);
+    usarPromociones(datos);
+  } catch (e) {
+    const guardados = leer(GUARDADO);
+    if (guardados) {
+      usarPromociones(guardados);
+    } else if (!config) {
+      document.getElementById("contenedorSlides").innerHTML = "<div class=\"mensaje\">Sin conexión. Las promociones aparecerán en cuanto vuelva el internet.</div>";
+    }
+  }
+}
+
+async function cargarInventario() {
+  try {
+    const datos = await pedir("pantalla_inventario", { p_tipo: TIPO, p_firma: firmaInventario });
+    if (datos.igual) return;
+    guardar(GUARDADO_INVENTARIO, datos);
+    usarInventario(datos);
+  } catch (e) {
+  }
+}
+
+actualizarReloj();
+setInterval(actualizarReloj, 1000);
+const previos = leer(GUARDADO);
+const inventarioPrevio = leer(GUARDADO_INVENTARIO);
+if (inventarioPrevio) {
+  firmaInventario = inventarioPrevio.firma || null;
+  articulos = Array.isArray(inventarioPrevio.articulos) ? inventarioPrevio.articulos : [];
+}
+if (previos) usarPromociones(previos);
+cargarPromociones().then(cargarInventario);
+setInterval(cargarPromociones, MINUTOS_PROMOCIONES * 60 * 1000);
+setInterval(cargarInventario, MINUTOS_INVENTARIO * 60 * 1000);
+</script>
+
+</body>
+</html>
