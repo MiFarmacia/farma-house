@@ -5,3 +5,4 @@ Disallow: /repartidor/
 Disallow: /pantalla-distribuidora.html
 
 Sitemap: https://farma-house.com.mx/sitemap.xml
+
