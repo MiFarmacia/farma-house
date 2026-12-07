@@ -2396,7 +2396,7 @@
 
         function catalogoGuardado(sucursal) {
             try {
-                const g = JSON.parse(localStorage.getItem("catalogo_v1_" + sucursal) || "null");
+                const g = JSON.parse(localStorage.getItem("catalogo_v2_" + sucursal) || "null");
                 if (g && Array.isArray(g.datos) && Date.now() - g.t < 24 * 3600 * 1000) return g.datos;
             } catch (e) {}
             return null;
@@ -2404,11 +2404,11 @@
 
         function guardarCatalogo(sucursal, datos) {
             try {
-                Object.keys(localStorage).filter(k => k.startsWith("catalogo_v1_") && k !== "catalogo_v1_" + sucursal)
+                Object.keys(localStorage).filter(k => k.startsWith("catalogo_v2_") && k !== "catalogo_v2_" + sucursal)
                     .forEach(k => localStorage.removeItem(k));
-                localStorage.setItem("catalogo_v1_" + sucursal, JSON.stringify({ t: Date.now(), datos }));
+                localStorage.setItem("catalogo_v2_" + sucursal, JSON.stringify({ t: Date.now(), datos }));
             } catch (e) {
-                try { localStorage.removeItem("catalogo_v1_" + sucursal); } catch (e2) {}
+                try { localStorage.removeItem("catalogo_v2_" + sucursal); } catch (e2) {}
             }
         }
 
