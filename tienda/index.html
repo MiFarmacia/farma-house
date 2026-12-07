@@ -1301,6 +1301,9 @@
         #grupoFechaEntrega select, .lr-tabla select{ width:100%; padding:10px 12px; border-radius:10px; border:var(--border-glow); background:var(--bg-input); color:var(--text-main); font:inherit; }
         .aviso-invitacion{ margin:10px 0 0; padding:12px 14px; border-radius:12px; background:var(--primary-glow); color:var(--text-main); font-size:13px; line-height:1.5; }
         .aviso-invitacion a{ color:var(--primary); font-weight:700; }
+        .badges-prod{ display:flex; flex-wrap:wrap; gap:4px; margin:2px 0 6px; }
+        .badge-lunes{ background:#e8f6ee; color:#1a7f44; border:1px solid #b9e4ca; border-radius:8px; padding:2px 7px; font-size:10.5px; font-weight:800; }
+        .badge-circulo{ background:#fff7e6; color:#9a5229; border:1px solid #f1d6a8; border-radius:8px; padding:2px 7px; font-size:10.5px; font-weight:800; }
         .edo-fondo{ position:fixed; inset:0; background:rgba(10,20,40,.55); z-index:9000; display:none; align-items:flex-start; justify-content:center; overflow:auto; padding:24px 12px; }
         .edo-fondo.activo{ display:flex; }
         .edo-hoja{ background:#fff; color:#1d2939; width:100%; max-width:860px; border-radius:18px; padding:22px; box-shadow:0 20px 60px rgba(0,0,0,.3); font-size:13.5px; }
@@ -2281,7 +2284,7 @@
         async function cargarSucursales() {
             if (!sb) return;
             try {
-                const { data, error } = await sb.from("sucursales").select("id,nombre,direccion,telefono").eq("marca", MARCA).eq("activa", true).order("orden");
+                const { data, error } = await sb.from("sucursales").select("id,nombre,direccion,telefono,lat,lng").eq("marca", MARCA).eq("activa", true).order("orden");
                 if (error) throw error;
                 if (!data || !data.length) {
                     document.getElementById("globalSucursalSelector").innerHTML = "";
@@ -2496,12 +2499,13 @@
                         <img src="${esc(pImagen)}" onerror="this.onerror=null;this.src=IMG_PLACEHOLDER" alt="${esc(p.nombre)}" onclick="abrirQuickView('${cod}')" style="cursor:pointer;" title="Ver vista rápida" loading="lazy">
                         <div>
                             <span style="font-size:10px; color:var(--primary-light); font-family:monospace; display:block; margin-bottom:4px; font-weight:700;">COD: ${esc(p.codigo || '-')}${p.requiere_receta ? ' · 📄 Requiere receta' : ''}</span>
+                            ${badgesProducto(p)}
                             <h3 onclick="abrirQuickView('${cod}')" style="cursor:pointer;">${esc(p.nombre || 'Sin nombre')}</h3>
                             <p>${esc(p.descripcion || '-')}</p>
                             ${stockVal <= 0 && p.en_otra ? `<span class="otra-suc-nota">Disponible en ${esc(p.en_otra)}</span>` : ""}
                         </div>
                         <div class="card-footer">
-                            <span class="price">$${pPrecio.toFixed(2)}</span>
+                            <span class="price">$${pPrecio.toFixed(2)}${Number(p.precio_anterior) > pPrecio ? ` <s style="font-size:12px; color:var(--text-muted); font-weight:600;">$${Number(p.precio_anterior).toFixed(2)}</s>` : ""}</span>
                             <div class="card-actions">
                                 <small class="card-stock ${ stockVal <= 0 ? 'low' : '' }">${ stockVal <= 0 ? 'Agotado' : stockVal >= 99 ? 'Disponible' : 'Stock: ' + stockVal }</small>
                                 <div style="display:flex; gap:6px;">
@@ -2771,7 +2775,8 @@
             img.src = imagenProducto(p);
             document.getElementById("qvNombre").innerText = p.nombre || 'Sin nombre';
             document.getElementById("qvCodigo").innerText = `CÓDIGO: ${p.codigo || '-'}`;
-            document.getElementById("qvCategoria").innerText = (p.categoria || 'General') + (p.requiere_receta ? ' · Requiere receta' : '');
+            document.getElementById("qvCategoria").innerText = (p.categoria || 'General') + (p.requiere_receta ? ' · Requiere receta' : '')
+                + (p.lunes_generico ? ' · Lunes de genéricos −25%' : '') + (promosCirculo[p.codigo] ? ' · 🎁 Círculo: ' + promosCirculo[p.codigo] : '');
             document.getElementById("qvDescripcion").innerText = p.descripcion || 'Sin descripción detallada disponible.';
             document.getElementById("qvPrecio").innerHTML = `$${pPrecio.toFixed(2)}`;
 
@@ -3198,7 +3203,21 @@
                     btnConfirm.innerHTML = `<span class="spinner"></span> Procesando...`;
                 }
 
-                const { data: res, error } = await sb.rpc("crear_pedido", {
+                const radio = Number((cfgTienda && cfgTienda.radio_entrega_km) || 0);
+                const suc = datosSucursales[sucursalSeleccionada] || {};
+                if (!recoger && radio > 0 && suc.lat != null && suc.lng != null) {
+                    if (!ubicacionPedido) {
+                        showToast(`Marca tu ubicación en el mapa: entregamos a domicilio hasta ${radio} km de la sucursal.`, "warning", 6000);
+                        abrirSelectorUbicacion("pedido");
+                        return;
+                    }
+                    const km = distanciaM({ lat: Number(suc.lat), lng: Number(suc.lng) }, ubicacionPedido) / 1000;
+                    if (km > radio) {
+                        showToast(`Tu domicilio está a ${km.toFixed(1)} km de la sucursal ${nombreSucursal(sucursalSeleccionada)}. Solo entregamos hasta ${radio} km: elige recoger en sucursal o cambia de sucursal.`, "danger", 8000);
+                        return;
+                    }
+                }
+                const { data: res, error } = await sb.rpc("crear_pedido_ubicado", {
                     p_sucursal: sucursalSeleccionada,
                     p_cliente: nom,
                     p_domicilio: dom,
@@ -3206,9 +3225,10 @@
                     p_items: Object.values(carrito).map(x => ({ codigo: x.code, cantidad: x.qty })),
                     p_cupon: cuponAplicado ? cuponAplicado.codigo : null,
                     p_receta_path: rutaReceta,
-                    p_usar_monedero: !!usarMonedero,
                     p_recoger: recoger,
-                    p_fecha_entrega: fechaParaPedido(recoger)
+                    p_fecha_entrega: fechaParaPedido(recoger),
+                    p_lat: !recoger && ubicacionPedido ? ubicacionPedido.lat : null,
+                    p_lng: !recoger && ubicacionPedido ? ubicacionPedido.lng : null
                 });
 
                 if (error) {
@@ -3219,12 +3239,6 @@
                 }
 
                 showToast(`¡Pedido realizado con éxito!\nFOLIO: ${res.folio}\nSUCURSAL: ${nombreSucursal(res.sucursal)}${res.fecha_entrega_texto ? "\nENTREGA: " + res.fecha_entrega_texto : ""}`, "success", 7000);
-                if (ubicacionPedido && !recoger) {
-                    try {
-                        const { error: eu } = await sb.rpc("fijar_ubicacion_pedido", { p_folio: res.folio, p_lat: ubicacionPedido.lat, p_lng: ubicacionPedido.lng });
-                        if (eu) console.warn("[Ubicación]", eu.message);
-                    } catch (eu) { console.warn("[Ubicación]", eu); }
-                }
 
                 document.getElementById("txtRastreoFolio").value = res.folio;
                 construirGraficoTicket(res, nom, res.domicilio || dom);
@@ -3774,67 +3788,54 @@
         const LOGO_CIRCULO = (document.querySelector(".logo-circulo") || {}).src || "";
         const dinero = n => "$" + Number(n || 0).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+        let promosCirculo = {};
         async function cargarMonedero() {
-            if (!sesionUsuario || !sb || MARCA !== "MI_FARMACIA") { monederoInfo = null; renderMonedero(); return; }
+            if (!sesionUsuario || !sb || MARCA !== "MI_FARMACIA") { monederoInfo = null; promosCirculo = {}; renderMonedero(); return; }
             try {
-                const { data, error } = await sb.rpc("mi_monedero", {});
+                const { data, error } = await sb.rpc("mi_circulo", {});
                 if (error) throw error;
-                monederoInfo = data;
-            } catch (e) { console.warn("[Monedero]", e); monederoInfo = null; }
+                monederoInfo = data || {};
+            } catch (e) { console.warn("[Círculo]", e); monederoInfo = null; }
+            promosCirculo = (monederoInfo && monederoInfo.promos) || {};
             renderMonedero();
             actualizarGraficosCarrito();
+            if (dbProductos && dbProductos.length) filtrarCatalogoCompleto();
         }
 
         function tarjetaAprobada() {
-            return !!(monederoInfo && monederoInfo.activo && monederoInfo.tarjeta && monederoInfo.tarjeta.estado === "aprobada");
+            return !!(monederoInfo && monederoInfo.tarjeta && monederoInfo.tarjeta.estado === "aprobada");
+        }
+
+        function badgesProducto(p) {
+            let h = "";
+            if (p && p.lunes_generico) h += `<span class="badge-lunes">Lunes de genéricos −25%</span>`;
+            if (p && promosCirculo[p.codigo]) h += `<span class="badge-circulo" title="Beneficio del Círculo de la Salud">🎁 ${esc(promosCirculo[p.codigo])}</span>`;
+            return h ? `<div class="badges-prod">${h}</div>` : "";
         }
 
         function aplicarMonederoCarrito(subtotal, totalFinal) {
             const bloque = document.getElementById("bloqueCartMonedero");
             const fila = document.getElementById("filaMonedero");
+            usarMonedero = false;
             if (!bloque || !fila) return totalFinal;
             fila.style.display = "none";
-            if (!sesionUsuario || !monederoInfo || !monederoInfo.activo || subtotal <= 0) { bloque.style.display = "none"; usarMonedero = false; return totalFinal; }
-
-            const base = Object.values(carrito).reduce((a, x) => {
-                const p = dbProductos.find(d => d.codigo === x.code);
-                return a + ((p && p.requiere_receta) ? 0 : precioItem(x) * x.qty);
-            }, 0);
-            const pct = Number(monederoInfo.pct || 0);
-
-            if (!tarjetaAprobada()) {
-                const gana = Math.round(base * (totalFinal / subtotal) * pct) / 100;
-                const t = monederoInfo.tarjeta;
-                bloque.className = "cart-mon promo";
-                bloque.innerHTML = t && t.estado === "pendiente"
-                    ? `⏳ Tu tarjeta Círculo de la Salud está en revisión. En cuanto la aprobemos empezarás a acumular ${pct}% en tus compras.`
-                    : `💳 ¿Tienes tarjeta <b>Círculo de la Salud</b>? Regístrala y con esta compra ganarías <b>${dinero(gana)}</b> en tu monedero. <a onclick="irAMiTarjeta()">Registrar mi tarjeta</a>`;
-                bloque.style.display = gana > 0 || (t && t.estado === "pendiente") ? "block" : "none";
-                usarMonedero = false;
-                return totalFinal;
+            if (!sesionUsuario || MARCA !== "MI_FARMACIA" || subtotal <= 0) { bloque.style.display = "none"; return totalFinal; }
+            const t = monederoInfo && monederoInfo.tarjeta;
+            bloque.className = "cart-mon promo";
+            if (tarjetaAprobada()) {
+                const conPromo = Object.values(carrito).filter(x => promosCirculo[x.code]).length;
+                bloque.innerHTML = conPromo > 0
+                    ? `🎁 Tienes beneficios del <b>Círculo de la Salud</b> en ${conPromo} producto${conPromo === 1 ? "" : "s"} de tu carrito. Se aplican al surtir tu pedido.`
+                    : "";
+                bloque.style.display = conPromo > 0 ? "block" : "none";
+            } else if (t && t.estado === "pendiente") {
+                bloque.innerHTML = `⏳ Tu tarjeta Círculo de la Salud está en revisión. Cuando la validemos verás tus beneficios en la tienda.`;
+                bloque.style.display = "block";
+            } else {
+                bloque.innerHTML = `💳 ¿Tienes tarjeta <b>Círculo de la Salud</b>? Regístrala para ver tus beneficios. <a onclick="irAMiTarjeta()">Registrar mi tarjeta</a>`;
+                bloque.style.display = "block";
             }
-
-            const saldo = Number(monederoInfo.saldo || 0), min = Number(monederoInfo.min_uso || 0);
-            const tope = Math.round(totalFinal * Number(monederoInfo.max_pct || 0)) / 100;
-            const puede = saldo >= min && saldo > 0 && tope > 0;
-            if (!puede) usarMonedero = false;
-            const usado = usarMonedero ? Math.min(saldo, tope) : 0;
-            const total = Math.max(totalFinal - usado, 0);
-            const gana = Math.round(base * (total / subtotal) * pct) / 100;
-
-            bloque.className = "cart-mon";
-            bloque.innerHTML = `
-                <label><input type="checkbox" id="chkUsarMonedero" ${usarMonedero ? "checked" : ""} ${puede ? "" : "disabled"} onchange="usarMonedero=this.checked; actualizarGraficosCarrito();">
-                    💳 Usar mi monedero · saldo ${dinero(saldo)}</label>
-                <small>${puede ? `Puedes usar hasta ${dinero(Math.min(saldo, tope))} en este pedido (máx. ${Number(monederoInfo.max_pct)}% del total).`
-                               : `Necesitas al menos ${dinero(min)} para usar tu monedero.`}
-                    Con esta compra ganarás <b style="color:#9cc0f0">${dinero(gana)}</b> al recibir tu pedido.</small>`;
-            bloque.style.display = "block";
-            if (usado > 0) {
-                fila.style.display = "flex";
-                document.getElementById("lblMontoMonedero").innerText = `-${dinero(usado)}`;
-            }
-            return total;
+            return totalFinal;
         }
 
         function irAMiTarjeta() {
@@ -3846,33 +3847,25 @@
         function renderMonedero() {
             const cont = document.getElementById("bloqueMonedero");
             if (!cont) return;
-            if (!sesionUsuario || !monederoInfo) { cont.innerHTML = ""; return; }
-            const m = monederoInfo, t = m.tarjeta;
+            if (!sesionUsuario || !monederoInfo || MARCA !== "MI_FARMACIA") { cont.innerHTML = ""; return; }
+            const t = monederoInfo.tarjeta;
+            const nPromos = Object.keys(promosCirculo).length;
             const head = `<div class="mon-head">${LOGO_CIRCULO ? `<img src="${LOGO_CIRCULO}" alt="">` : ""}
-                <div><b>Tarjeta Círculo de la Salud</b><small>${t && t.estado === "aprobada" ? "Tu monedero electrónico" : "Registra tu tarjeta y obtén monedero electrónico"}</small></div></div>`;
-            const reglas = `<div class="mon-reglas">Acumulas <b>${Number(m.pct)}%</b> de tus compras en línea (productos sin receta), se abona al recibir tu pedido.
-                Úsalo desde <b>${dinero(m.min_uso)}</b> de saldo y hasta el <b>${Number(m.max_pct)}%</b> de cada pedido.
-                ${Number(m.bono) > 0 ? `Al aprobar tu tarjeta te regalamos <b>${dinero(m.bono)}</b>.` : ""}</div>`;
+                <div><b>Tarjeta Círculo de la Salud</b><small>Beneficios en tus medicamentos con tu tarjeta</small></div></div>`;
+            const sinTarjeta = `<div class="mon-reglas">¿No tienes tarjeta? Pídela gratis en cualquier sucursal de Mi Farmacia; ahí te la activan al momento.</div>`;
             let body = "";
-
             if (t && t.estado === "aprobada") {
-                const movs = (m.movimientos || []).slice(0, 8).map(x => {
-                    const n = Number(x.monto);
-                    const nombre = { bienvenida: "Bono de bienvenida", abono: "Ganado", uso: "Usado", devolucion: "Devolución", reverso: "Ajuste por cancelación", ajuste: "Ajuste" }[x.tipo] || x.tipo;
-                    return `<div class="mon-mov"><div>${nombre}${x.folio ? " · " + esc(x.folio) : ""}<small>${new Date(x.created_at).toLocaleDateString("es-MX")}${x.nota && x.tipo === "ajuste" ? " · " + esc(x.nota) : ""}</small></div>
-                            <b class="${n >= 0 ? "mas" : "menos"}">${n >= 0 ? "+" : "−"}${dinero(Math.abs(n))}</b></div>`;
-                }).join("");
-                body = `<span class="mon-estado ok">✅ Tarjeta aprobada · ${esc(t.numero)}</span>
-                    <div class="mon-saldo"><span>Saldo en tu monedero</span><strong>${dinero(m.saldo)}</strong></div>
-                    ${reglas}
-                    <div class="mon-movs">${movs || '<div class="mon-reglas">Aún no tienes movimientos.</div>'}</div>`;
+                body = `<span class="mon-estado ok">✅ Tarjeta autorizada · ${esc(t.numero)}</span>
+                    <div class="mon-reglas">${t.paciente ? `Paciente: <b>${esc(t.paciente)}</b><br>` : ""}${t.vigencia ? `Vigente hasta: ${esc(t.vigencia)}<br>` : ""}
+                    ${nPromos > 0 ? `Hay <b>${nPromos}</b> productos con beneficio del Círculo: los verás marcados con 🎁 en la tienda. El beneficio se aplica al surtir tu pedido.`
+                                  : "Los productos con beneficio del Círculo aparecen marcados con 🎁 en la tienda."}</div>`;
             } else if (t && t.estado === "pendiente") {
                 body = `<span class="mon-estado pend">⏳ En revisión · ${esc(t.numero)}</span>
-                    <div class="mon-reglas">Recibimos las fotos de tu tarjeta. La farmacia la revisará pronto y te avisaremos por correo.</div>${reglas}`;
+                    <div class="mon-reglas">Recibimos tu tarjeta. La farmacia la valida con el Círculo de la Salud y te avisaremos por correo.</div>`;
             } else {
                 body = (t && t.estado === "rechazada"
-                        ? `<span class="mon-estado no">❌ Tarjeta no aprobada</span><div class="mon-reglas"><b>Motivo:</b> ${esc(t.motivo || "")}. Corrige y vuelve a enviarla.</div>` : "")
-                    + reglas + `
+                        ? `<span class="mon-estado no">❌ Tarjeta no autorizada</span><div class="mon-reglas"><b>Motivo:</b> ${esc(t.motivo || "")}</div>` : "")
+                    + `
                     <div class="input-group" style="margin:0;"><label>Número de tu tarjeta</label>
                         <input type="text" id="txtNumTarjeta" inputmode="numeric" placeholder="Como aparece en tu tarjeta" maxlength="30"></div>
                     <div class="mon-fotos">
@@ -3881,9 +3874,9 @@
                         <label class="mon-foto" id="fotoReverso"><input type="file" accept="image/*" capture="environment" onchange="elegirFotoTarjeta(this,'reverso')">
                             <span>📷 Reverso</span><small>Que se vea el código de barras</small></label>
                     </div>
-                    <button id="btnEnviarTarjeta" class="btn btn-success full-width" style="justify-content:center;" onclick="enviarTarjeta()">Enviar tarjeta para revisión</button>`;
+                    <button id="btnEnviarTarjeta" class="btn btn-success full-width" style="justify-content:center;" onclick="enviarTarjeta()">Enviar tarjeta para revisión</button>
+                    ${sinTarjeta}`;
             }
-            if (!m.activo) body = `<div class="mon-reglas">El monedero electrónico no está disponible por el momento.</div>`;
             cont.innerHTML = `<div class="mon-box">${head}<div class="mon-body">${body}</div></div>`;
             fotosTarjeta.frente = fotosTarjeta.reverso = null;
         }
@@ -3984,7 +3977,10 @@
                 caja.querySelector("button").innerText = "Cambiar";
             } else {
                 caja.classList.remove("ok");
-                lbl.innerHTML = "📍 Marca tu ubicación en el mapa para que el repartidor llegue directo (opcional).";
+                const radioU = Number((cfgTienda && cfgTienda.radio_entrega_km) || 0);
+                lbl.innerHTML = radioU > 0
+                    ? `📍 Marca tu ubicación en el mapa (obligatorio): entregamos hasta ${radioU} km de la sucursal.`
+                    : "📍 Marca tu ubicación en el mapa para que el repartidor llegue directo (opcional).";
                 caja.querySelector("button").innerText = "Marcar";
             }
         }
