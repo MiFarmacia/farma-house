@@ -208,6 +208,7 @@
         <button onclick="buscarVenta()">Buscar</button>
       </div>
     </div>
+    <div class="aviso medio oculto" id="avisoEdit"></div>
     <div class="carta">
       <div class="resumen">
         <div><b id="vArt">0</b><small>artículos</small></div>
@@ -218,6 +219,9 @@
     </div>
     <button class="btn" id="btnACaja" onclick="mandarACaja()">Mandar a caja</button>
     <button class="btn sec oculto" id="btnCobrarYa" onclick="cobrarAhora()">Cobrar aquí</button>
+    <div class="fila"><button class="btn sec" style="margin:0" id="btnEspera" onclick="dejarPendiente()">Dejar pendiente</button>
+      <button class="btn sec" style="margin:0" id="btnPendientes" onclick="verPendientes()">Ventas pendientes</button></div>
+    <button class="btn sec" onclick="verFoliosModificar()">Modificar un folio mandado a caja</button>
     <button class="btn peligro" onclick="vaciarCarrito(true)">Vaciar</button>
   </section>
 
@@ -661,7 +665,10 @@ let carrito = [];
 function abrirVenta() {
   if (!sucursal) { toast('No tienes sucursal asignada', true); return; }
   carrito = leer('web_carrito_' + sucursal.id, []);
+  editando = leer('web_edit_' + sucursal.id, null);
   pintarCarrito();
+  pintarEdicion();
+  contarPendientes();
   $('btnCobrarYa').classList.toggle('oculto', !tiene('COBRAR'));
   Camara.abrir('camVenta', c => agregarCodigo(c), true);
 }
@@ -690,7 +697,7 @@ function pintarCarrito() {
   $('vTotal').textContent = dinero(tot);
   $('carritoVacio').classList.toggle('oculto', carrito.length > 0);
   $('btnACaja').disabled = carrito.length === 0;
-  $('carrito').innerHTML = carrito.map((x, i) => `<li><div class="n"><b>${esc(x.nombre)}</b><small>${dinero(x.precio)} c/u${x.existencia != null ? ' · hay ' + x.existencia : ''}${x.receta ? ' · pide receta' : ''}</small></div>
+  $('carrito').innerHTML = carrito.map((x, i) => `<li><div class="n"><b>${esc(x.nombre)}</b><small>${dinero(x.precio)} c/u${x.existencia != null ? ' · hay ' + x.existencia : ''}${x.receta && EMPRESA !== 'FARMAHOUSE' ? ' · pide receta' : ''}</small></div>
     <div class="cant"><button onclick="cambiarCant(${i},-1)">−</button><span>${x.cantidad}</span><button onclick="cambiarCant(${i},1)">+</button></div></li>`).join('');
 }
 function cambiarCant(i, d) {
@@ -698,9 +705,135 @@ function cambiarCant(i, d) {
   if (carrito[i].cantidad <= 0) carrito.splice(i, 1);
   pintarCarrito();
 }
+let editando = null;
 function vaciarCarrito(preguntar) {
+  if (editando && preguntar) {
+    if (!confirm('¿Cancelar la modificación del folio ' + editando.texto + '? El folio se queda como estaba.')) return;
+    soltarEdicion();
+    carrito = []; pintarCarrito();
+    return;
+  }
   if (preguntar && carrito.length && !confirm('¿Vaciar la venta?')) return;
   carrito = []; pintarCarrito();
+}
+function soltarEdicion() {
+  const e = editando;
+  editando = null;
+  if (e) rpc('venta_editar_cancelar', { p_venta: e.id }).catch(() => {});
+  pintarEdicion();
+}
+function pintarEdicion() {
+  if (sucursal) guardar('web_edit_' + sucursal.id, editando);
+  $('avisoEdit').classList.toggle('oculto', !editando);
+  $('avisoEdit').textContent = editando ? 'Modificando el folio ' + editando.texto + '. Al mandarlo a caja se actualiza con el mismo folio. «Vaciar» cancela la modificación.' : '';
+  $('btnACaja').textContent = editando ? 'Actualizar folio y mandar a caja' : 'Mandar a caja';
+  $('btnEspera').disabled = !!editando;
+  $('btnPendientes').disabled = !!editando;
+}
+async function contarPendientes() {
+  if (!sucursal) return;
+  try {
+    const n = await rpc('espera_cuantas', { p_sucursal: sucursal.id });
+    $('btnPendientes').textContent = Number(n) > 0 ? 'Ventas pendientes (' + n + ')' : 'Ventas pendientes';
+  } catch (e) {}
+}
+async function dejarPendiente() {
+  if (!carrito.length) { toast('No hay venta para dejar pendiente', true); return; }
+  if (editando) return;
+  const lista = items().map((it, i) => Object.assign(it, { descripcion: carrito[carrito.length - 1 - i].nombre }));
+  const art = carrito.reduce((a, x) => a + x.cantidad, 0);
+  const tot = carrito.reduce((a, x) => a + x.cantidad * x.precio, 0);
+  try {
+    await rpc('espera_guardar', { p_sucursal: sucursal.id, p_items: lista, p_cliente: null, p_receta: null, p_articulos: art, p_total: Math.round(tot * 100) / 100, p_equipo: 'Página web' });
+    vaciarCarrito(false);
+    toast('Venta guardada como pendiente. Cualquier vendedor la puede recuperar.');
+    contarPendientes();
+  } catch (e) { toast(e.message, true); }
+}
+async function verPendientes() {
+  let lista = [];
+  try { lista = await rpc('espera_lista', { p_sucursal: sucursal.id }) || []; } catch (e) { toast(e.message, true); return; }
+  if (!lista.length) { toast('No hay ventas pendientes en la sucursal'); contarPendientes(); return; }
+  abrirModal(`<h3>Ventas pendientes</h3><div class="resultados">${lista.map((v, i) => `
+    <button data-i="${i}">${new Date(v.creado_en).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })} · ${esc(v.usuario || '')}
+      <small>${esc(v.cliente || 'Público en general')} · ${v.articulos} art. · ${dinero(v.total)}${v.equipo ? ' · ' + esc(v.equipo) : ''}</small></button>`).join('')}</div>
+    <button class="btn sec" onclick="cerrarModal()">Cerrar</button>`);
+  document.querySelectorAll('.resultados button').forEach(b => b.onclick = async () => {
+    const v = lista[parseInt(b.dataset.i, 10)];
+    cerrarModal();
+    if (carrito.length && !confirm('La venta que tienes en pantalla se guardará como pendiente. ¿Continuar?')) return;
+    if (carrito.length) await dejarPendiente();
+    try {
+      const r = await rpc('espera_tomar', { p_id: v.id });
+      await cargarItems(r.items || [], null);
+      toast('Venta pendiente recuperada');
+    } catch (e) { toast(e.message, true); }
+    contarPendientes();
+  });
+}
+async function cargarItems(lista, regreso) {
+  const ids = [...new Set(lista.map(i => i.producto_id).filter(Boolean))];
+  const prods = ids.length ? await rpc('productos_pos_por_ids', { p_sucursal: sucursal.id, p_ids: ids }) || [] : [];
+  const m = {};
+  prods.forEach(p => m[p.producto_id] = p);
+  const avisos = [], nuevo = [];
+  lista.forEach(i => {
+    const p = m[i.producto_id];
+    if (!p || !(Number(p.precio) > 0)) { avisos.push((i.descripcion || 'Producto') + ': ya no está disponible'); return; }
+    const extra = {};
+    if (i.precio != null && i.precio !== '') extra.precio = Number(i.precio);
+    const desc = Number(i.descuento || 0);
+    if (desc > 0 && !i.circulo && !i.tipo_cliente) { extra.descuento = desc; if (i.autorizacion) extra.autorizacion = i.autorizacion; }
+    const base = extra.precio != null ? extra.precio : Number(p.precio);
+    const precio = i.precio_unitario != null ? Number(i.precio_unitario) : Math.round(base * (1 - (extra.descuento || 0) / 100) * 100) / 100;
+    const ex = p.existencia == null ? null : p.existencia + ((regreso && regreso[p.producto_id]) || 0);
+    nuevo.push({ producto_id: p.producto_id, nombre: p.nombre + (p.presentacion ? ' · ' + p.presentacion : ''), precio,
+      existencia: ex, receta: !!(p.es_antibiotico || p.es_controlado), codigo: p.codigo_barras || p.sku || '', cantidad: Number(i.cantidad || 1), extra });
+  });
+  carrito = nuevo.reverse();
+  pintarCarrito();
+  if (avisos.length) alert('Algunos productos cambiaron:\n\n• ' + avisos.join('\n• '));
+}
+async function verFoliosModificar() {
+  let pend = [];
+  try {
+    const { data } = await sb.from('v_ventas').select('id,folio_texto,creado_en,articulos,total,vendedor').eq('sucursal_id', sucursal.id).eq('estado', 'PENDIENTE').order('creado_en', { ascending: false }).limit(60);
+    pend = data || [];
+  } catch (e) { toast(e.message, true); return; }
+  if (!pend.length) { toast('No hay folios pendientes de cobro'); return; }
+  abrirModal(`<h3>¿Qué folio quieres modificar?</h3><div class="resultados">${pend.map((v, i) => `
+    <button data-i="${i}">${esc(v.folio_texto)} · ${dinero(v.total)}
+      <small>${esc(v.vendedor || '')} · ${v.articulos} art. · ${new Date(v.creado_en).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}</small></button>`).join('')}</div>
+    <button class="btn sec" onclick="cerrarModal()">Cancelar</button>`);
+  document.querySelectorAll('.resultados button').forEach(b => b.onclick = () => { cerrarModal(); modificarFolio(pend[parseInt(b.dataset.i, 10)].id); });
+}
+async function modificarFolio(id) {
+  if (editando) { toast('Ya estás modificando el folio ' + editando.texto, true); return; }
+  if (carrito.length) {
+    if (!confirm('La venta que tienes en pantalla se guardará como pendiente. ¿Continuar?')) return;
+    await dejarPendiente();
+  }
+  try {
+    const v = await rpc('venta_editar_iniciar', { p_venta: id });
+    const aut = v.autorizaciones || [];
+    const regreso = {};
+    const lista = (v.lineas || []).filter(l => l.producto_id).map(l => {
+      regreso[l.producto_id] = (regreso[l.producto_id] || 0) + Number(l.cantidad || 0);
+      const it = { producto_id: l.producto_id, cantidad: l.cantidad, descripcion: l.descripcion, precio_unitario: l.precio_unitario };
+      if (l.precio_capturado != null) it.precio = l.precio_capturado;
+      if (Number(l.descuento) > 0) {
+        it.descuento = Number(l.descuento);
+        const a = aut.find(x => Number(x.porcentaje) >= it.descuento);
+        if (a) it.autorizacion = a.id;
+      }
+      return it;
+    });
+    editando = { id: v.id, texto: v.folio_texto };
+    await cargarItems(lista, regreso);
+    pintarEdicion();
+    abrir('venta');
+    toast('Modificando el folio ' + v.folio_texto);
+  } catch (e) { soltarEdicion(); toast(e.message, true); }
 }
 async function buscarVenta() {
   const t = $('buscaVenta').value.trim();
@@ -718,10 +851,10 @@ async function elegirProducto(t, alElegir) {
     <button class="btn sec" onclick="cerrarModal()">Cancelar</button>`);
   document.querySelectorAll('.resultados button').forEach(b => b.onclick = () => { cerrarModal(); alElegir(res[parseInt(b.dataset.i, 10)]); });
 }
-function items() { return carrito.slice().reverse().map(x => ({ producto_id: x.producto_id, cantidad: x.cantidad })); }
+function items() { return carrito.slice().reverse().map(x => Object.assign({ producto_id: x.producto_id, cantidad: x.cantidad }, x.extra || {})); }
 function pedirReceta() {
   return new Promise(ok => {
-    if (!carrito.some(x => x.receta)) { ok(null); return; }
+    if (EMPRESA === 'FARMAHOUSE' || !carrito.some(x => x.receta)) { ok(null); return; }
     abrirModal(`<h3>Datos de la receta</h3><p class="mut">Hay productos que piden receta.</p>
       <label>Médico</label><input id="rMed"><label>Cédula profesional</label><input id="rCed"><label>Número de receta</label><input id="rNum">
       <button class="btn" id="rOk">Continuar</button><button class="btn sec" id="rNo">Cancelar</button>`);
@@ -736,6 +869,7 @@ function pedirReceta() {
 async function capturar_() {
   const receta = await pedirReceta();
   if (receta === false) return null;
+  if (editando) return await rpc('actualizar_venta_pendiente', { p_venta: editando.id, p_items: items(), p_receta: receta });
   return await rpc('capturar_venta', { p_sucursal: sucursal.id, p_items: items(), p_receta: receta });
 }
 async function mandarACaja() {
@@ -745,8 +879,12 @@ async function mandarACaja() {
     const r = await capturar_();
     if (!r) return;
     const art = carrito.reduce((a, x) => a + x.cantidad, 0);
+    const eraEdicion = !!editando;
+    editando = null;
+    pintarEdicion();
     vaciarCarrito(false);
     mostrarFolio(r, art);
+    if (eraEdicion) toast('Folio ' + (r.folio_texto || '') + ' actualizado y mandado otra vez a caja');
   } catch (e) { toast(e.message, true); }
   finally { $('btnACaja').disabled = carrito.length === 0; }
 }
@@ -764,6 +902,7 @@ function mostrarFolio(r, art) {
 }
 async function cobrarAhora() {
   if (!carrito.length) return;
+  if (editando) { mandarACaja(); return; }
   await cargarTurno();
   if (!turno) { toast('Abre tu caja en «Mi caja» antes de cobrar.', true); return; }
   try {
@@ -802,7 +941,7 @@ async function cargarCaja() {
     <div class="carta"><h2>Por cobrar</h2>
       ${pend.length ? '<ul class="lista">' + pend.map(v => `<li onclick="cobrarFolio('${v.id}')" style="cursor:pointer"><div class="n"><b>${esc(v.folio_texto)}</b>
         <small>${esc(v.vendedor || '')} · ${v.articulos} art. · ${new Date(v.creado_en).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}</small></div>
-        <div class="c">${dinero(v.total)}</div></li>`).join('') + '</ul>' : '<p class="mut">No hay folios pendientes.</p>'}
+        <div class="c">${dinero(v.total)}<br><a href="#" style="font-size:12px" onclick="event.stopPropagation();event.preventDefault();modificarFolio('${v.id}')">Modificar</a></div></li>`).join('') + '</ul>' : '<p class="mut">No hay folios pendientes.</p>'}
       <button class="btn sec" onclick="cargarCaja()">Actualizar</button>
     </div>
     <div class="carta"><h2>Mi turno</h2>
