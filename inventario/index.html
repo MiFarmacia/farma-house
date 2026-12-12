@@ -1406,22 +1406,34 @@ function ajustarUltimo(n) {
   if (n < 0 && ultimo.total + n < 0) return;
   capturar({ codigo: null, producto: ultimo.producto_id, cantidad: n, etiqueta: ultimo.nombre });
 }
-function pedirCantidad(linea) {
+function pedirCantidad(linea, corregir) {
   const obj = linea || (ultimo && ultimo.encontrado ? { producto_id: ultimo.producto_id, nombre: ultimo.nombre, cantidad: ultimo.total } : null);
   if (!obj) return;
-  abrirModal(`<h3>${esc(obj.nombre)}</h3><p class="mut">Escribe cuántas piezas hay en total de este producto.</p>
-    <input id="cantTotal" class="grande" type="number" inputmode="numeric" min="0" value="${obj.cantidad}">
-    <button class="btn" id="btnCant">Guardar</button><button class="btn sec" onclick="cerrarModal()">Cancelar</button>`);
+  const actual = Number(obj.cantidad) || 0;
+  abrirModal(`<h3>${esc(obj.nombre)}</h3><p class="mut">Ya llevas <b>${actual}</b> contadas</p>
+    <label>${corregir ? '¿Cuántas hay en total?' : '¿Cuántas encontraste aquí?'}</label>
+    <input id="cantTotal" class="grande" type="number" inputmode="numeric" min="0" value="${corregir ? actual : ''}">
+    <p id="cantVista" class="${corregir ? 'aviso medio' : 'mut'}" style="text-align:center;font-weight:600">${corregir ? 'Se reemplaza el total que llevas' : ''}</p>
+    <button class="btn" id="btnCant">${corregir ? 'Guardar total' : 'Sumar'}</button>
+    <button class="btn sec" id="btnModo">${corregir ? 'Volver a sumar' : 'Corregir el total'}</button>
+    <button class="btn sec" onclick="cerrarModal()">Cancelar</button>`);
   const inp = $('cantTotal');
-  setTimeout(() => { inp.focus(); inp.select(); }, 60);
+  setTimeout(() => { inp.focus(); if (corregir) inp.select(); }, 60);
+  const vista = () => {
+    const v = parseInt(inp.value, 10);
+    if (isNaN(v)) { $('cantVista').textContent = corregir ? 'Se reemplaza el total que llevas' : ''; return; }
+    $('cantVista').textContent = corregir ? 'Se reemplaza: ' + actual + ' → ' + v : 'Total: ' + actual + ' + ' + v + ' = ' + (actual + v);
+  };
+  inp.oninput = vista;
   const ok = () => {
     const v = parseInt(inp.value, 10);
-    if (isNaN(v) || v < 0) { toast('Cantidad no válida', true); return; }
-    const dif = v - obj.cantidad;
+    if (isNaN(v) || v < 0 || (!corregir && v === 0)) { toast(!corregir && v === 0 ? 'Escribe cuántas encontraste' : 'Cantidad no válida', true); return; }
+    const dif = corregir ? v - actual : v;
     cerrarModal();
     if (dif !== 0) capturar({ codigo: null, producto: obj.producto_id, cantidad: dif, etiqueta: obj.nombre });
   };
   $('btnCant').onclick = ok;
+  $('btnModo').onclick = () => { cerrarModal(); pedirCantidad(obj, !corregir); };
   inp.onkeydown = e => { if (e.key === 'Enter') ok(); };
 }
 function buscarManual() {
