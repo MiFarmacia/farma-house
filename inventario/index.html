@@ -374,7 +374,7 @@ async function rpc(nombre, datos) {
   const { data, error } = await sb.rpc(nombre, datos || {});
   if (error) {
     const e = new Error(traducir(error.message || 'Error'));
-    e.red = !error.code && /fetch|network|Failed/i.test(error.message || '');
+    e.red = !error.code;
     if (/JWT expired|invalid JWT/i.test(error.message || '')) { toast('Tu sesión terminó, vuelve a entrar', true); salir(); }
     throw e;
   }
@@ -383,6 +383,7 @@ async function rpc(nombre, datos) {
 function traducir(m) {
   if (/Could not find the function public\.app_reporte/i.test(m)) return 'Falta instalar los reportes del celular en la base (script 70).';
   if (/fetch|network/i.test(m)) return 'Sin conexión a internet.';
+  if (!m || /upstream|unavailable|timeout|50[234]/i.test(m)) return 'El servidor está ocupado, reintentando…';
   return m;
 }
 
@@ -1380,7 +1381,7 @@ async function procesarCola() {
     }
     cola.shift(); guardar('inv_cola_' + sesion.id, cola);
     if (r && r.encontrado) { pitar(true); ultimo = r; } else { pitar(false); ultimo = { encontrado: false, codigo: item.codigo }; }
-    pintarUltimo(); pintarPendientes(); pedirLineas();
+    pintarUltimo(); pintarPendientes(); pedirLineas(r);
   }
   enviando = false; pintarPendientes();
 }
@@ -1442,10 +1443,24 @@ function buscarManual() {
   if (/^\d{6,14}$/.test(t)) { Camara.ultimo = ''; capturar({ codigo: t, producto: null, cantidad: 1, etiqueta: t }); $('manual').value = ''; return; }
   elegirProducto(t, p => { $('manual').value = ''; capturar({ codigo: null, producto: p.producto_id, cantidad: 1, etiqueta: p.nombre }); });
 }
-function pedirLineas() { clearTimeout(refrescoLista); refrescoLista = setTimeout(cargarLineas, 400); }
+function pedirLineas(r) {
+  if (r && r.encontrado && r.producto_id) {
+    const i = lineas.findIndex(l => l.producto_id === r.producto_id);
+    const l = i >= 0 ? lineas.splice(i, 1)[0] : { producto_id: r.producto_id, nombre: r.nombre, codigo: r.codigo, ubicacion: '' };
+    l.cantidad = r.total;
+    if (l.cantidad !== 0) lineas.unshift(l);
+    pintarLineas();
+    if (!refrescoLista) refrescoLista = setTimeout(() => { refrescoLista = null; cargarLineas(); }, 30000);
+    return;
+  }
+  clearTimeout(refrescoLista); refrescoLista = setTimeout(() => { refrescoLista = null; cargarLineas(); }, 1500);
+}
 async function cargarLineas() {
   if (!sesion) return;
   try { lineas = await rpc('conteo_sesion_lineas_json', { p_sesion: sesion.id }) || []; } catch (e) { return; }
+  pintarLineas();
+}
+function pintarLineas() {
   $('resProductos').textContent = lineas.length;
   $('resPiezas').textContent = lineas.reduce((a, l) => a + (l.cantidad || 0), 0);
   $('listaVacia').classList.toggle('oculto', lineas.length > 0);
