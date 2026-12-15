@@ -200,7 +200,7 @@ async function entrar(){
 async function cargarStaff(user){
   const { data, error } = await sb.from('staff').select('user_id,nombre,rol,activo,sucursal_id,disponible').eq('user_id', user.id).maybeSingle();
   if (error || !data || !data.activo) {
-    await sb.auth.signOut(); mostrarLogin();
+    await sb.auth.signOut({ scope: 'local' }); mostrarLogin();
     $('errLogin').textContent = 'Esta cuenta no está dada de alta como personal de la farmacia.';
     return;
   }
@@ -215,7 +215,7 @@ async function salir(){
   if (pedidos.some(p => p.estado === 'En camino') && !confirm('Tienes entregas en camino. ¿Cerrar sesión de todos modos?')) return;
   detenerGps(); try { await sb.rpc('dejar_de_compartir'); } catch(e){}
   clearInterval(sondeo); if (canal) sb.removeChannel(canal); canal = null;
-  await sb.auth.signOut(); usuario = staff = null; pedidos = []; idsConocidos = null; mostrarLogin();
+  await sb.auth.signOut({ scope: 'local' }); usuario = staff = null; pedidos = []; idsConocidos = null; mostrarLogin();
 }
 
 function suscribir(){

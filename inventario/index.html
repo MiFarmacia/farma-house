@@ -593,7 +593,7 @@ async function leerFotoCredencial(inp) {
 
 async function salir() {
   Camara.detener(true);
-  await sb.auth.signOut();
+  await sb.auth.signOut({ scope: 'local' });
   perfil = null; permisos = []; carrito = []; sesion = null; conteo = null;
   mostrar('login');
 }
@@ -603,8 +603,8 @@ async function cargarPerfil() {
   if (!s || !s.session) { mostrar('login'); return; }
   const uid = s.session.user.id;
   const { data, error } = await sb.from('usuarios').select('id,usuario,nombre,rol,activo,sucursal_id').eq('id', uid).maybeSingle();
-  if (error || !data) { toast('No se pudo leer tu usuario: ' + (error ? error.message : 'no existe'), true); await sb.auth.signOut(); mostrar('login'); return; }
-  if (!data.activo) { toast('Tu usuario está desactivado.', true); await sb.auth.signOut(); mostrar('login'); return; }
+  if (error || !data) { toast('No se pudo leer tu usuario: ' + (error ? error.message : 'no existe'), true); await sb.auth.signOut({ scope: 'local' }); mostrar('login'); return; }
+  if (!data.activo) { toast('Tu usuario está desactivado.', true); await sb.auth.signOut({ scope: 'local' }); mostrar('login'); return; }
   perfil = data;
   try { permisos = await rpc('mis_permisos') || []; } catch (e) { permisos = []; }
   const { data: lista } = await sb.from('sucursales').select('id,clave,nombre,tipo').eq('activa', true).order('clave');

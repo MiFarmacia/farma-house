@@ -4377,7 +4377,7 @@
 
         async function abrirModalAuth() {
             if(sesionUsuario) {
-                try { await sb.auth.signOut(); } catch(e) {}
+                try { await sb.auth.signOut({ scope: 'local' }); } catch(e) {}
                 limpiarSesionUI(true);
                 return;
             }
