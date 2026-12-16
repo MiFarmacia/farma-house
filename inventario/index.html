@@ -73,6 +73,7 @@
   .camara video{ width:100%; height:100%; object-fit:cover; display:block; }
   .marco{ position:absolute; left:10%; right:10%; top:30%; bottom:30%; border:3px solid rgba(255,255,255,.85); border-radius:12px; box-shadow:0 0 0 9999px rgba(0,0,0,.25); pointer-events:none; }
   .marco.ok{ border-color:#5fd38d; }
+  .camara .tocar{ position:absolute; left:50%; bottom:34px; transform:translateX(-50%); background:rgba(255,255,255,.92); color:#111; border:0; border-radius:999px; padding:11px 22px; font-size:15px; font-weight:800; }
   .camara .controles{ position:absolute; right:8px; top:8px; display:flex; gap:6px; }
   .camara .controles button{ background:rgba(0,0,0,.55); color:#fff; border:1px solid rgba(255,255,255,.3); border-radius:10px; padding:7px 10px; font-size:13px; font-weight:700; }
   .camara .msg{ position:absolute; left:0; right:0; bottom:8px; text-align:center; color:#fff; font-size:13px; font-weight:600; text-shadow:0 1px 3px #000; }
@@ -404,67 +405,135 @@ function pitar(bien) {
 
 const Camara = {
   flujo: null, detector: null, zx: null, pausada: false, alLeer: null, ultimo: '', momento: 0, pista: null, luz: false, cont: null,
+  modo: 'producto', candidato: '', vecesCandidato: 0, momentoCandidato: 0, tocadoHasta: 0, lienzo: null, vivo: 0,
+  MODOS: { normal: 'Normal', estricto: 'Estricto', toque: 'Tocar para leer' },
+  sensibilidad() { const s = leer('web_camara_modo', 'normal'); return this.MODOS[s] ? s : 'normal'; },
   html(chica) {
+    const toque = this.modo === 'producto' && this.sensibilidad() === 'toque';
     return `<div class="camara ${chica ? 'chica' : ''}"><video id="video" playsinline muted></video><div class="marco" id="marco"></div>
       <div class="controles"><button id="btnLinterna" class="oculto" onclick="Camara.linterna()">Linterna</button>
+      ${this.modo === 'producto' ? `<button id="btnModoCam" onclick="Camara.cambiarModo()">${this.MODOS[this.sensibilidad()]}</button>` : ''}
       <button id="btnCamara" onclick="Camara.alternar()">Pausar</button><button onclick="Camara.detener(true)">Cerrar</button></div>
+      ${toque ? '<button class="tocar" id="btnTocar" onclick="Camara.tocar()">Leer código</button>' : ''}
       <div class="msg" id="msgCamara">Abriendo cámara…</div></div>`;
   },
-  async abrir(contId, alLeer, chica) {
+  cambiarModo() {
+    const orden = ['normal', 'estricto', 'toque'];
+    const s = orden[(orden.indexOf(this.sensibilidad()) + 1) % orden.length];
+    guardar('web_camara_modo', s);
+    toast('Cámara: ' + this.MODOS[s] + (s === 'normal' ? ' (códigos de producto)' : s === 'estricto' ? ' (solo EAN/UPC)' : ' (lee solo al tocar)'));
+    if (this.cont) { const id = this.cont.id, f = this.alLeer, c = this.cont.querySelector('.camara.chica') != null, m = this.modo; this.abrir(id, f, c, m); }
+  },
+  tocar() { this.tocadoHasta = Date.now() + 1800; const m = $('msgCamara'); if (m) m.textContent = 'Leyendo…'; },
+  formatos(soportados) {
+    const quiero = this.modo === 'credencial' ? ['qr_code', 'code_128', 'code_39', 'ean_13'] : ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128'];
+    return quiero.filter(x => !soportados || soportados.includes(x));
+  },
+  async abrir(contId, alLeer, chica, modo) {
     this.detener();
+    this.modo = modo || 'producto';
     this.cont = $(contId);
     this.cont.innerHTML = this.html(chica);
-    this.alLeer = alLeer; this.pausada = false; this.ultimo = '';
+    this.alLeer = alLeer; this.pausada = false; this.ultimo = ''; this.candidato = ''; this.vecesCandidato = 0;
+    const vivo = ++this.vivo;
     const msg = t => { const m = $('msgCamara'); if (m) m.textContent = t; };
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { msg('Este navegador no deja usar la cámara. Escribe el código.'); return; }
-    if (!this.detector && 'BarcodeDetector' in window) {
+    this.detector = null; this.zx = null;
+    if ('BarcodeDetector' in window) {
       try {
-        const f = await BarcodeDetector.getSupportedFormats();
-        const q = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf', 'qr_code'].filter(x => f.includes(x));
+        const q = this.formatos(await BarcodeDetector.getSupportedFormats());
         if (q.length) this.detector = new BarcodeDetector({ formats: q });
       } catch (e) { this.detector = null; }
     }
     const pedir = { video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false };
     try {
-      if (this.detector) {
-        this.flujo = await navigator.mediaDevices.getUserMedia(pedir);
-        const v = $('video'); v.srcObject = this.flujo; await v.play();
-        this.prepararLinterna(); msg('Apunta al código');
-        this.bucle();
-      } else {
+      if (!this.detector) {
         await cargarZxing();
+        const F = ZXing.BarcodeFormat, mapa = { ean_13: F.EAN_13, ean_8: F.EAN_8, upc_a: F.UPC_A, upc_e: F.UPC_E, code_128: F.CODE_128, code_39: F.CODE_39, qr_code: F.QR_CODE };
         const pistas = new Map();
-        pistas.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8, ZXing.BarcodeFormat.UPC_A,
-          ZXing.BarcodeFormat.UPC_E, ZXing.BarcodeFormat.CODE_128, ZXing.BarcodeFormat.CODE_39, ZXing.BarcodeFormat.ITF, ZXing.BarcodeFormat.QR_CODE]);
-        this.zx = new ZXing.BrowserMultiFormatReader(pistas, 150);
-        await this.zx.decodeFromConstraints(pedir, $('video'), r => { if (r && !this.pausada) this.leido(r.getText()); });
-        this.flujo = $('video').srcObject;
-        this.prepararLinterna(); msg('Apunta al código');
+        pistas.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, this.formatos(null).map(x => mapa[x]));
+        this.zx = new ZXing.MultiFormatReader(); this.zx.setHints(pistas);
       }
+      this.flujo = await navigator.mediaDevices.getUserMedia(pedir);
+      if (vivo !== this.vivo) { this.flujo.getTracks().forEach(t => t.stop()); return; }
+      const v = $('video'); v.srcObject = this.flujo; await v.play();
+      this.prepararLinterna();
+      msg(this.modo === 'producto' && this.sensibilidad() === 'toque' ? 'Pon el código en el recuadro y toca «Leer código»' : 'Pon el código dentro del recuadro');
+      this.bucle(vivo);
     } catch (e) {
       msg(/denied|NotAllowed/i.test(e.message || e.name) ? 'Diste "no permitir" a la cámara. Actívala en los permisos del navegador.' : 'No se pudo abrir la cámara: ' + (e.message || e.name));
     }
   },
-  async bucle() {
-    const v = $('video');
-    while (this.flujo && this.detector) {
-      if (!this.pausada && v && v.readyState >= 2) {
-        try { const r = await this.detector.detect(v); if (r && r.length) this.leido(r[0].rawValue); } catch (e) {}
-      }
-      await new Promise(t => setTimeout(t, 110));
+  recorte(v) {
+    const vw = v.videoWidth, vh = v.videoHeight, ew = v.clientWidth || vw, eh = v.clientHeight || vh;
+    if (!vw || !vh) return null;
+    const esc = Math.max(ew / vw, eh / vh), ox = (ew - vw * esc) / 2, oy = (eh - vh * esc) / 2;
+    const m = $('marco'); let x0 = ew * 0.10, x1 = ew * 0.90, y0 = eh * 0.30, y1 = eh * 0.70;
+    if (m) { const rm = m.getBoundingClientRect(), rv = v.getBoundingClientRect(); x0 = rm.left - rv.left; x1 = rm.right - rv.left; y0 = rm.top - rv.top; y1 = rm.bottom - rv.top; }
+    const ax = (x1 - x0) * 0.04, ay = (y1 - y0) * 0.08;
+    const sx = Math.max(0, (x0 - ax - ox) / esc), sy = Math.max(0, (y0 - ay - oy) / esc);
+    const sw = Math.min(vw - sx, (x1 - x0 + 2 * ax) / esc), sh = Math.min(vh - sy, (y1 - y0 + 2 * ay) / esc);
+    if (sw < 20 || sh < 20) return null;
+    if (!this.lienzo) this.lienzo = document.createElement('canvas');
+    const c = this.lienzo; c.width = Math.round(sw); c.height = Math.round(sh);
+    c.getContext('2d', { willReadFrequently: true }).drawImage(v, sx, sy, sw, sh, 0, 0, c.width, c.height);
+    return c;
+  },
+  async leerCuadro(c) {
+    if (this.detector) {
+      const r = await this.detector.detect(c);
+      return r && r.length ? { texto: r[0].rawValue, formato: r[0].format } : null;
     }
+    if (this.zx) {
+      try {
+        const fuente = new ZXing.HTMLCanvasElementLuminanceSource(c);
+        const r = this.zx.decodeWithState(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(fuente)));
+        const F = ZXing.BarcodeFormat, nombres = {};
+        nombres[F.EAN_13] = 'ean_13'; nombres[F.EAN_8] = 'ean_8'; nombres[F.UPC_A] = 'upc_a'; nombres[F.UPC_E] = 'upc_e';
+        nombres[F.CODE_128] = 'code_128'; nombres[F.CODE_39] = 'code_39'; nombres[F.QR_CODE] = 'qr_code';
+        return { texto: r.getText(), formato: nombres[r.getBarcodeFormat()] || '' };
+      } catch (e) { return null; }
+    }
+    return null;
+  },
+  async bucle(vivo) {
+    const v = $('video');
+    while (this.flujo && vivo === this.vivo) {
+      const toque = this.modo === 'producto' && this.sensibilidad() === 'toque';
+      if (!this.pausada && v && v.readyState >= 2 && (!toque || Date.now() < this.tocadoHasta)) {
+        try {
+          const c = this.recorte(v);
+          const r = c ? await this.leerCuadro(c) : null;
+          if (r) this.candidatoLeido(r.texto, r.formato); else this.vecesCandidato = Math.max(0, this.vecesCandidato - 1);
+        } catch (e) {}
+      }
+      await new Promise(t => setTimeout(t, 100));
+    }
+  },
+  candidatoLeido(texto, formato) {
+    const c = this.modo === 'producto' ? codigoProducto(texto, formato, this.sensibilidad()) : String(texto || '').trim();
+    if (!c) return;
+    const ahora = Date.now();
+    if (c === this.candidato && ahora - this.momentoCandidato < 900) this.vecesCandidato++;
+    else { this.candidato = c; this.vecesCandidato = 1; }
+    this.momentoCandidato = ahora;
+    const necesarias = this.modo === 'credencial' ? 1 : this.sensibilidad() === 'estricto' ? 3 : 2;
+    if (this.vecesCandidato >= necesarias) { this.vecesCandidato = 0; this.tocadoHasta = 0; this.leido(c); }
   },
   leido(c) {
     c = String(c || '').trim();
     if (!c) return;
     const ahora = Date.now();
-    if (c === this.ultimo && ahora - this.momento < 1500) return;
+    if (c === this.ultimo && ahora - this.momento < 2500) { this.momento = ahora; return; }
     this.ultimo = c; this.momento = ahora;
     const m = $('marco'); if (m) { m.classList.add('ok'); setTimeout(() => m.classList.remove('ok'), 250); }
+    const t = $('msgCamara');
+    if (t && this.modo === 'producto' && this.sensibilidad() === 'toque') t.textContent = 'Pon el código en el recuadro y toca «Leer código»';
     if (this.alLeer) this.alLeer(c);
   },
   detener(quitar) {
-    if (this.zx) { try { this.zx.reset(); } catch (e) {} this.zx = null; }
+    this.vivo++;
+    this.zx = null;
     if (this.flujo) { this.flujo.getTracks().forEach(t => t.stop()); this.flujo = null; }
     if (this.cont) this.cont.innerHTML = '';
     this.cont = null;
@@ -472,7 +541,7 @@ const Camara = {
   alternar() {
     this.pausada = !this.pausada;
     $('btnCamara').textContent = this.pausada ? 'Seguir' : 'Pausar';
-    $('msgCamara').textContent = this.pausada ? 'Cámara en pausa' : 'Apunta al código';
+    $('msgCamara').textContent = this.pausada ? 'Cámara en pausa' : 'Pon el código dentro del recuadro';
   },
   prepararLinterna() {
     this.pista = this.flujo ? this.flujo.getVideoTracks()[0] : null;
@@ -481,6 +550,38 @@ const Camara = {
   },
   linterna() { if (!this.pista) return; this.luz = !this.luz; this.pista.applyConstraints({ advanced: [{ torch: this.luz }] }).catch(() => {}); }
 };
+function digitoGtin(cuerpo) {
+  let s = 0;
+  for (let i = cuerpo.length - 1, p = 3; i >= 0; i--, p = p === 3 ? 1 : 3) s += Number(cuerpo[i]) * p;
+  return (10 - (s % 10)) % 10;
+}
+function gtinValido(c) {
+  return /^\d{8}$|^\d{12,14}$/.test(c) && digitoGtin(c.slice(0, -1)) === Number(c.slice(-1));
+}
+function upceAUpca(c) {
+  if (!/^\d{8}$/.test(c)) return null;
+  const d = c.slice(1, 7), u = d[5];
+  let m;
+  if (u <= '2') m = d.slice(0, 2) + u + '0000' + d.slice(2, 5);
+  else if (u === '3') m = d.slice(0, 3) + '00000' + d.slice(3, 5);
+  else if (u === '4') m = d.slice(0, 4) + '00000' + d[4];
+  else m = d.slice(0, 5) + '0000' + u;
+  return c[0] + m + c[7];
+}
+function codigoProducto(texto, formato, sensibilidad) {
+  let c = String(texto || '').replace(/[\u001d\s]/g, '').trim();
+  if (!c) return null;
+  const f = String(formato || '').toLowerCase();
+  if (f === 'qr_code' || f === 'qr') return null;
+  const gs1 = c.match(/^(?:\]C1)?01(\d{14})/);
+  if (gs1) return gtinValido(gs1[1]) ? gs1[1].replace(/^0+(?=\d{13}$)/, '') : null;
+  if (f === 'upc_e') { const a = upceAUpca(c); return a && gtinValido(a) ? c : null; }
+  if (f === 'ean_13' || f === 'ean_8' || f === 'upc_a') return gtinValido(c) ? c : null;
+  if (/^\d+$/.test(c) && (c.length === 8 || c.length === 12 || c.length === 13)) return gtinValido(c) ? c : null;
+  if (sensibilidad === 'estricto') return null;
+  if (f === 'code_128' || !f) return /^\d{8,14}$/.test(c) ? c : null;
+  return null;
+}
 function cargarZxing() {
   if (window.ZXing) return Promise.resolve();
   return new Promise((ok, mal) => {
@@ -541,7 +642,7 @@ function errorLogin(t) { $('errLogin').textContent = t; $('errLogin').classList.
 
 function escanearCredencial() {
   $('btnCredCam').classList.add('oculto');
-  Camara.abrir('camLogin', c => { Camara.pausada = true; entrarCredencial(c); }, true);
+  Camara.abrir('camLogin', c => { Camara.pausada = true; entrarCredencial(c); }, true, 'credencial');
 }
 async function entrarCredencial(leido) {
   const codigo = String(leido || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -645,17 +746,17 @@ function pintarInicio() {
   if (tiene('VENDER')) ops.push(['venta', 'Vender', 'Escanear y armar la venta', 'var(--p)']);
   if (tiene('COBRAR')) ops.push(['caja', 'Mi caja', 'Cobrar, corte y cierre', '#0e7490']);
   if (tiene('VENDER', 'COBRAR', 'VER_INVENTARIO')) ops.push(['consulta', 'Checar precio', 'Precio y existencias', '#2563eb']);
-  if (tiene('VER_REPORTES', 'VER_INVENTARIO')) ops.push(['reportes', 'Reportes', 'Excel y PDF', '#7c3aed']);
-  if (tiene('VER_INVENTARIO', 'AJUSTES')) ops.push(['conteo', 'Inventario físico', 'Contar con la cámara', '#d97706']);
-  if (tiene('VER_INVENTARIO', 'AJUSTES')) ops.push(['caducidades', 'Caducidades', 'Lotes que vencen', '#dc2626']);
-  if (tiene('VER_REPORTES')) ops.push(['tablero', 'Tablero', 'Hoy y el mes por sucursal', '#0f766e']);
+  if (tiene('REP_VENTAS', 'REP_UTILIDAD', 'REP_INVENTARIO', 'REP_CORTES', 'VER_INVENTARIO')) ops.push(['reportes', 'Reportes', 'Excel y PDF', '#7c3aed']);
+  if (tiene('CONTEOS', 'APROBAR_CONTEOS')) ops.push(['conteo', 'Inventario físico', 'Contar con la cámara', '#d97706']);
+  if (tiene('VER_INVENTARIO')) ops.push(['caducidades', 'Caducidades', 'Lotes que vencen', '#dc2626']);
+  if (tiene('REP_UTILIDAD')) ops.push(['tablero', 'Tablero', 'Hoy y el mes por sucursal', '#0f766e']);
   if (tiene('ASISTENTE')) ops.push(['asistente', 'Asistente PVI', 'Pregúntale lo que sea', '#db2777']);
   $('mosaico').innerHTML = ops.map(o => `<button onclick="abrir('${o[0]}')"><span class="ico" style="background:color-mix(in srgb, ${o[3]} 14%, white);color:${o[3]}">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONOS[o[0]]}</svg></span>
     <span><b>${o[1]}</b><small>${o[2]}</small></span></button>`).join('');
   $('sinPermisos').classList.toggle('oculto', ops.length > 0);
   $('bVender').classList.toggle('oculto', !tiene('VENDER'));
-  $('bReportes').classList.toggle('oculto', !tiene('VER_REPORTES', 'VER_INVENTARIO'));
+  $('bReportes').classList.toggle('oculto', !tiene('REP_VENTAS', 'REP_UTILIDAD', 'REP_INVENTARIO', 'REP_CORTES', 'VER_INVENTARIO'));
 }
 function pintarCuenta() {
   $('ctaNombre').textContent = perfil.nombre || perfil.usuario;
@@ -1123,21 +1224,21 @@ function kpi(t, v, i, color) {
 }
 
 const REP_VENTAS = [
-  ['ventas_dia', 'Ventas por día', 'Tickets, vendido, costo, utilidad y margen de cada día'],
-  ['formas_pago', 'Formas de pago', 'Efectivo, tarjeta, transferencia y crédito'],
-  ['vendedoras', 'Por vendedora', 'Lo que vendió cada quien y su ticket promedio'],
-  ['cajeros', 'Por cajera', 'Lo que cobró cada cajera por forma de pago'],
-  ['sucursales', 'Comparativo de sucursales', 'Vendido, costo y utilidad por sucursal'],
-  ['mas_vendidos', 'Lo más vendido', 'Productos ordenados por importe vendido'],
-  ['utilidad_productos', 'Utilidad por producto', 'Qué productos dejan más ganancia'],
-  ['cortes', 'Cortes de caja', 'Totales, efectivo esperado, contado y diferencias']
+  ['ventas_dia', 'Ventas por día', 'Tickets, vendido, costo, utilidad y margen de cada día', ['REP_VENTAS', 'REP_UTILIDAD']],
+  ['formas_pago', 'Formas de pago', 'Efectivo, tarjeta, transferencia y crédito', ['REP_VENTAS']],
+  ['vendedoras', 'Por vendedora', 'Lo que vendió cada quien y su ticket promedio', ['REP_VENTAS']],
+  ['cajeros', 'Por cajera', 'Lo que cobró cada cajera por forma de pago', ['REP_VENTAS', 'REP_CORTES']],
+  ['sucursales', 'Comparativo de sucursales', 'Vendido, costo y utilidad por sucursal', ['REP_UTILIDAD']],
+  ['mas_vendidos', 'Lo más vendido', 'Productos ordenados por importe vendido', ['REP_VENTAS']],
+  ['utilidad_productos', 'Utilidad por producto', 'Qué productos dejan más ganancia', ['REP_UTILIDAD']],
+  ['cortes', 'Cortes de caja', 'Totales, efectivo esperado, contado y diferencias', ['REP_CORTES']]
 ];
 const REP_INV = [
-  ['existencias', 'Existencias con precio y costo', 'Lo que hay en la sucursal y cuánto vale'],
-  ['inventario', 'Inventario completo', 'Todos los productos, aunque estén en cero'],
-  ['caducidades', 'Caducidades', 'Lotes vencidos y los que vencen en 90 días'],
-  ['bajo_minimo', 'Abajo del mínimo', 'Productos que hay que pedir'],
-  ['sin_movimiento', 'Sin venta en 60 días', 'Mercancía parada y su valor']
+  ['existencias', 'Existencias con precio y costo', 'Lo que hay en la sucursal y cuánto vale', ['REP_INVENTARIO', 'VER_COSTOS_INVENTARIO']],
+  ['inventario', 'Inventario completo', 'Todos los productos, aunque estén en cero', ['VER_INVENTARIO']],
+  ['caducidades', 'Caducidades', 'Lotes vencidos y los que vencen en 90 días', ['VER_INVENTARIO']],
+  ['bajo_minimo', 'Abajo del mínimo', 'Productos que hay que pedir', ['VER_INVENTARIO']],
+  ['sin_movimiento', 'Sin venta en 60 días', 'Mercancía parada y su valor', ['REP_INVENTARIO', 'VER_COSTOS_INVENTARIO']]
 ];
 const INV_TIPOS = REP_INV.map(x => x[0]);
 let periodo = 'hoy', pDesde = iso(hoyMx()), pHasta = iso(hoyMx()), todas = false, verActual = null;
@@ -1146,16 +1247,17 @@ function abrirReportes() {
     .map(p => `<button class="${periodo === p[0] ? 'act' : ''}" onclick="ponerPeriodo('${p[0]}')">${p[1]}</button>`).join('');
   $('fechasLibres').classList.toggle('oculto', periodo !== 'otro');
   $('txtPeriodo').textContent = pDesde === pHasta ? 'Del día ' + ddmm(pDesde) : 'Del ' + ddmm(pDesde) + ' al ' + ddmm(pHasta);
-  const ventas = tiene('VER_REPORTES'), inv = tiene('VER_REPORTES', 'VER_INVENTARIO');
+  const misVentas = REP_VENTAS.filter(r => tiene(...r[3])), miInv = REP_INV.filter(r => tiene(...r[3]));
+  const ventas = misVentas.length > 0, inv = miInv.length > 0, resumen = tiene('REP_VENTAS');
   $('chipsAlcance').classList.toggle('oculto', !(ventas && sucursales.length > 1));
   $('chipsAlcance').innerHTML = `<button class="${!todas ? 'act' : ''}" onclick="todas=false;abrirReportes()">${esc(sucursal ? sucursal.clave : 'Esta sucursal')}</button>
     <button class="${todas ? 'act' : ''}" onclick="todas=true;abrirReportes()">Todas las sucursales</button>`;
   const fila = r => `<div class="rep"><b>${r[1]}</b><small>${r[2]}</small><div class="acc">
     <button onclick="verReporte('${r[0]}')">Ver</button><button class="x" onclick="descargarTipo('${r[0]}','xlsx',this)">Excel</button><button class="f" onclick="descargarTipo('${r[0]}','pdf',this)">PDF</button></div></div>`;
-  $('repLista').innerHTML = (ventas ? '<h3>Ventas</h3>' + REP_VENTAS.map(fila).join('') : '') +
-    (inv ? '<h3>Inventario</h3>' + (todas ? '<p class="mut">Los de inventario son de ' + esc(sucursal ? sucursal.clave : '') + '.</p>' : '') + REP_INV.map(fila).join('') : '') +
+  $('repLista').innerHTML = (ventas ? '<h3>Ventas</h3>' + misVentas.map(fila).join('') : '') +
+    (inv ? '<h3>Inventario</h3>' + (todas ? '<p class="mut">Los de inventario son de ' + esc(sucursal ? sucursal.clave : '') + '.</p>' : '') + miInv.map(fila).join('') : '') +
     (!ventas && !inv ? '<div class="aviso medio">Tu usuario no tiene permiso para ver reportes.</div>' : '');
-  if (ventas) cargarResumenRep(); else $('repResumen').innerHTML = '';
+  if (resumen) cargarResumenRep(); else $('repResumen').innerHTML = '';
 }
 function ponerPeriodo(p) {
   const d = hoyMx();
